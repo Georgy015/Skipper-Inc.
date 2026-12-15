@@ -115,7 +115,7 @@ modifiers x special rule** (fragile, melting, hazardous, comfort-sensitive, prec
   mission objective + compass/arrow, minimap, weather/time.
 - Menus: mission board, shipyard/upgrade, garage, map, settings (graphics, audio, controls), save slots.
 - Onboarding: first mission as a tutorial (throttle, steering, docking).
-- Style: derive palette, fonts and mood from your three cover images (**not received yet — please re-send**).
+- Style: see [`STYLE_GUIDE.md`](STYLE_GUIDE.md), derived from the cover images in `art/cover/`.
 
 ## 7. Art pipeline
 - Your rough boat images -> concept sheets -> low-poly stylized 3D models (Blender -> GLB, < 5k tris for
@@ -153,8 +153,8 @@ Data-driven content (JSON): boats, upgrades, missions, weather, ports — so bal
 6. **CrazyGames:** SDK integration (ads, saves), QA, thumbnails/trailer, submit.
 
 ## 10. Open questions
-- The three cover images and boat images did not arrive — please re-attach so palette/fonts can be set.
+- The three cover images are in (`art/cover/`). Boat images are still needed.
 - Target devices: desktop only first, or mobile from day one? (Recommended: both, touch controls early.)
-- Visual style: stylized low-poly (recommended) vs more realistic?
+- Visual style: covers point to stylized, saturated, cartoon-like; confirmed direction.
 - Camera preference: third-person chase (recommended) vs top-down?
 - Multiplayer: not planned; single-player only.
