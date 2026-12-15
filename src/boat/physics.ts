@@ -1,0 +1,217 @@
+import * as THREE from 'three';
+import { G, P } from '../params';
+import { waterHeight } from '../ocean/waves';
+
+/**
+ * Rigid-body boat with per-point buoyancy. Pitch, roll and heave are not scripted:
+ * they emerge from the hull points sampling the moving water surface.
+ * Local axes: +X right, +Y up, -Z forward (bow).
+ */
+const HULL_Y = -0.4;
+const HULL_POINTS: THREE.Vector3[] = [];
+for (const z of [-2.6, -0.9, 0.9, 2.6]) {
+  for (const x of [-0.9, 0.9]) HULL_POINTS.push(new THREE.Vector3(x, HULL_Y, z));
+}
+const STERN = new THREE.Vector3(0, -0.35, 2.8); // outboard / propeller
+const LIFT_POINT = new THREE.Vector3(0, HULL_Y, -0.7);
+const MAX_IMMERSION = 1.0;
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+export class BoatPhysics {
+  pos = new THREE.Vector3();
+  quat = new THREE.Quaternion();
+  vel = new THREE.Vector3(); // world
+  w = new THREE.Vector3(); // angular velocity, local frame
+
+  // controls (smoothed, as the player sees them)
+  throttle = 0; // -1..1 lever
+  steer = 0; // -1..1 wheel
+
+  // read-only metrics
+  forwardSpeed = 0; // m/s along the hull
+  submerged = 0; // 0..1 fraction of hull points in water
+  planing = 0; // 0..1
+  rpm = 0; // 0..1
+  pitch = 0; // rad, bow up positive
+  roll = 0; // rad, starboard down positive
+  heading = 0; // rad, 0 = -Z, clockwise from above
+  vertAccel = 0; // low-passed vertical acceleration, m/s^2
+  comfort = 100; // 0..100
+  slam = 0; // 0..1, decays; spikes when the hull hits a wave
+  waterLevel = 0; // surface height below the hull centre
+
+  private prevVy = 0;
+  private readonly iv = new THREE.Vector3();
+  private readonly f = new THREE.Vector3();
+  private readonly tq = new THREE.Vector3();
+  private readonly tmpV = new THREE.Vector3();
+  private readonly tmpF = new THREE.Vector3();
+  private readonly invQ = new THREE.Quaternion();
+  private readonly dq = new THREE.Quaternion();
+  private readonly e = new THREE.Euler();
+
+  constructor() {
+    this.reset(0, 0, 0, 0);
+  }
+
+  reset(x: number, z: number, headingDeg: number, t: number): void {
+    this.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (-headingDeg * Math.PI) / 180);
+    this.pos.set(x, waterHeight(x, z, t) + 0.1, z);
+    this.vel.set(0, 0, 0);
+    this.w.set(0, 0, 0);
+    this.throttle = 0;
+    this.steer = 0;
+    this.prevVy = 0;
+    this.comfort = 100;
+    this.slam = 0;
+  }
+
+  /** Move the throttle lever / wheel with the player's intent. */
+  control(dt: number, throttleDir: number, steerTarget: number): void {
+    this.throttle = Math.min(1, Math.max(-0.5, this.throttle + throttleDir * P.throttleRate * dt));
+    const rate = steerTarget === 0 ? P.steerReturn : P.steerRate;
+    const d = steerTarget - this.steer;
+    const m = rate * dt;
+    this.steer += Math.abs(d) <= m ? d : Math.sign(d) * m;
+  }
+
+  step(dt: number, t: number): void {
+    const sub = Math.max(1, Math.ceil(dt / (1 / 120)));
+    const h = dt / sub;
+    for (let i = 0; i < sub; i++) this.substep(h, t - dt + (i + 1) * h);
+    this.updateMetrics(dt);
+  }
+
+  private substep(dt: number, t: number): void {
+    const m = P.mass;
+    const q = this.quat;
+    this.invQ.copy(q).invert();
+    const F = this.f.set(0, 0, 0); // local force
+    const T = this.tq.set(0, 0, 0); // local torque
+
+    // gravity (world -> local)
+    F.add(this.tmpF.set(0, -m * G, 0).applyQuaternion(this.invQ));
+
+    // buoyancy per hull point
+    let wet = 0;
+    let sternWet = 0;
+    let maxImpact = 0;
+    const wLocal = this.w;
+    for (const lp of HULL_POINTS) {
+      const wp = this.tmpV.copy(lp).applyQuaternion(q).add(this.pos);
+      const depth = waterHeight(wp.x, wp.z, t) - wp.y;
+      if (depth <= 0) continue;
+      // point velocity (world) = v + w_world x r
+      const rel = this.iv.copy(lp).applyQuaternion(q);
+      const wW = this.tmpF.copy(wLocal).applyQuaternion(q);
+      const pvy = this.vel.y + (wW.z * rel.x - wW.x * rel.z);
+      let fy = P.buoyK * Math.min(depth, MAX_IMMERSION) - P.buoyDamp * pvy;
+      if (fy < 0) fy = 0;
+      if (pvy < -maxImpact) maxImpact = -pvy;
+      const fl = this.tmpF.set(0, fy, 0).applyQuaternion(this.invQ);
+      F.add(fl);
+      T.add(this.tmpV.copy(lp).cross(fl));
+      wet++;
+      if (lp.z > 0) sternWet++;
+    }
+    this.submerged = wet / HULL_POINTS.length;
+    const s = this.submerged;
+    const sStern = sternWet / 4;
+    if (maxImpact > 2.5) this.slam = Math.min(1, Math.max(this.slam, (maxImpact - 2.5) / 4));
+
+    // local velocity
+    const vL = this.tmpV.copy(this.vel).applyQuaternion(this.invQ);
+    const u = -vL.z; // forward speed
+    this.forwardSpeed = u;
+    const au = Math.abs(u);
+
+    // hydrodynamics
+    const plane = smooth(P.planeStart, P.planeFull, au) * s;
+    this.planing = plane;
+    const hump = Math.exp(-(((au - P.hullSpeed) / 1.6) ** 2));
+    const dragMag =
+      (P.dragLin * au + P.dragQuad * au * au) * (1 + P.humpGain * hump) * (1 - P.planeDragCut * plane) * s;
+    F.z += dragMag * Math.sign(u);
+    F.x -= (P.latDragLin * vL.x + P.latDragQuad * Math.abs(vL.x) * vL.x) * s;
+
+    // dynamic lift while planing, applied a little ahead of the centre of mass
+    const lift = m * G * P.planeLift * plane;
+    T.add(this.tmpV.copy(LIFT_POINT).cross(this.tmpF.set(0, lift, 0)));
+    F.y += lift;
+
+    // propeller thrust (outboard swings with the wheel)
+    const delta = (this.steer * P.maxSteerDeg * Math.PI) / 180;
+    const thr = this.throttle;
+    const lever = thr >= 0 ? thr : thr * 0.6;
+    const thrust = P.enginePower * lever * (1 - 0.35 * Math.min(1, Math.max(0, u) / 14)) * sStern;
+    const tf = this.tmpF.set(-thrust * Math.sin(delta), 0, -thrust * Math.cos(delta));
+    F.add(tf);
+    T.add(this.tmpV.copy(STERN).cross(tf));
+    this.rpm += (Math.min(1, Math.abs(lever) * 0.8 + au / 30 + 0.12) - this.rpm) * Math.min(1, dt * 4);
+
+    // hydrodynamic rudder / hull side force at the stern
+    const rf = -P.rudderGain * this.steer * u * Math.abs(u) * s;
+    F.x += rf;
+    T.y += STERN.z * rf;
+
+    // damping and banking
+    T.y -= (P.yawDamp + 900 * Math.abs(wLocal.y)) * wLocal.y * s;
+    T.x -= P.angDamp * wLocal.x;
+    T.z -= P.angDamp * wLocal.z;
+    T.z += P.heel * wLocal.y * u * s;
+
+    // trim: bow rises through the hump
+    T.x += P.trimHump * thrust * hump * (1 - plane) * 2.2;
+
+    // wind pushes the hull
+    const wd = (P.windDir * Math.PI) / 180;
+    const wForce = P.windage * P.windSpeed * P.windSpeed;
+    const fw = this.tmpF.set(Math.sin(wd) * wForce, 0, -Math.cos(wd) * wForce).applyQuaternion(this.invQ);
+    F.add(fw);
+
+    // integrate linear (world)
+    const aW = this.tmpV.copy(F).applyQuaternion(q).multiplyScalar(1 / m);
+    this.vel.addScaledVector(aW, dt);
+    this.pos.addScaledVector(this.vel, dt);
+
+    // integrate angular (local, Euler's equations for a diagonal inertia)
+    const Ix = P.inertiaPitch;
+    const Iy = P.inertiaYaw;
+    const Iz = P.inertiaRoll;
+    const w = this.w;
+    const ax = (T.x - (Iz - Iy) * w.y * w.z) / Ix;
+    const ay = (T.y - (Ix - Iz) * w.z * w.x) / Iy;
+    const az = (T.z - (Iy - Ix) * w.x * w.y) / Iz;
+    w.x += ax * dt;
+    w.y += ay * dt;
+    w.z += az * dt;
+    const wl = w.length();
+    if (wl > 6) w.multiplyScalar(6 / wl);
+    const ang = w.length() * dt;
+    if (ang > 1e-9) {
+      this.dq.setFromAxisAngle(this.tmpV.copy(w).normalize(), ang);
+      q.multiply(this.dq).normalize();
+    }
+  }
+
+  private updateMetrics(dt: number): void {
+    this.e.setFromQuaternion(this.quat, 'YXZ');
+    this.pitch = this.e.x;
+    this.roll = -this.e.z;
+    this.heading = (-this.e.y + Math.PI * 2) % (Math.PI * 2);
+
+    const ay = (this.vel.y - this.prevVy) / Math.max(dt, 1e-4);
+    this.prevVy = this.vel.y;
+    const k = Math.min(1, dt / 0.25);
+    this.vertAccel += (ay - this.vertAccel) * k;
+    this.slam = Math.max(0, this.slam - dt * 1.6);
+
+    const stress = 7 * Math.abs(this.vertAccel) + 30 * Math.abs(this.w.z) + 18 * Math.abs(this.w.x) + 60 * this.slam;
+    const target = Math.max(0, 100 - stress);
+    this.comfort += (target - this.comfort) * Math.min(1, dt / (target < this.comfort ? 0.5 : 2.5));
+  }
+}

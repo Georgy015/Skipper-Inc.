@@ -1,0 +1,84 @@
+import GUI from 'lil-gui';
+import { DEFAULTS, P, type Params } from '../params';
+
+export interface DebugHooks {
+  onSea: () => void;
+  onReset: () => void;
+}
+
+const PRESETS: Record<string, Partial<Params>> = {
+  'Glassy calm': { waveScale: 0.12, choppiness: 0.4, windSpeed: 1 },
+  'Light chop': { waveScale: 0.35, choppiness: 0.6, windSpeed: 4 },
+  'Fresh breeze': { waveScale: 0.7, choppiness: 0.7, windSpeed: 8 },
+  Rough: { waveScale: 1.4, choppiness: 0.85, windSpeed: 14 },
+  Storm: { waveScale: 2.6, choppiness: 0.95, windSpeed: 22 },
+};
+
+export function createDebug(h: DebugHooks): GUI {
+  const gui = new GUI({ title: 'Boat feel tuning  (H)' });
+  const num = (f: GUI, key: keyof Params, min: number, max: number, step: number, name?: string, cb?: () => void) => {
+    const c = f.add(P, key, min, max, step).name(name ?? key);
+    if (cb) c.onChange(cb);
+  };
+
+  const sea = gui.addFolder('Sea & weather');
+  const presetState = { preset: 'Fresh breeze' };
+  sea.add(presetState, 'preset', Object.keys(PRESETS)).name('Preset').onChange((k: string) => {
+    Object.assign(P, PRESETS[k]);
+    h.onSea();
+    sea.controllersRecursive().forEach((c) => c.updateDisplay());
+  });
+  num(sea, 'waveScale', 0, 3.4, 0.01, 'Wave size (m)', h.onSea);
+  num(sea, 'choppiness', 0, 1, 0.01, 'Choppiness', h.onSea);
+  num(sea, 'windDir', -180, 180, 1, 'Wave dir (°)', h.onSea);
+  num(sea, 'windSpeed', 0, 30, 0.5, 'Wind (m/s)');
+  num(sea, 'waveSpeed', 0, 3, 0.05, 'Sea speed ×');
+
+  const eng = gui.addFolder('Engine & helm').close();
+  num(eng, 'enginePower', 1000, 12000, 50, 'Thrust (N)');
+  num(eng, 'maxSteerDeg', 5, 45, 1, 'Max steer (°)');
+  num(eng, 'throttleRate', 0.2, 3, 0.05, 'Lever speed');
+  num(eng, 'steerRate', 0.5, 6, 0.1, 'Wheel speed');
+  num(eng, 'steerReturn', 0.5, 6, 0.1, 'Wheel centring');
+  num(eng, 'rudderGain', 0, 80, 0.5, 'Rudder force');
+  num(eng, 'yawDamp', 500, 20000, 100, 'Yaw damping');
+  num(eng, 'heel', 0, 3000, 25, 'Banking');
+
+  const hull = gui.addFolder('Hull & water').close();
+  num(hull, 'mass', 800, 4000, 10, 'Mass (kg)');
+  num(hull, 'buoyK', 2000, 14000, 50, 'Buoyancy stiffness');
+  num(hull, 'buoyDamp', 100, 4000, 25, 'Buoyancy damping');
+  num(hull, 'inertiaRoll', 600, 8000, 50, 'Roll inertia');
+  num(hull, 'inertiaPitch', 1500, 20000, 100, 'Pitch inertia');
+  num(hull, 'inertiaYaw', 1500, 20000, 100, 'Yaw inertia');
+  num(hull, 'angDamp', 0, 2000, 10, 'Roll/pitch damping');
+  num(hull, 'dragLin', 0, 600, 5, 'Drag (linear)');
+  num(hull, 'dragQuad', 0, 80, 0.5, 'Drag (quadratic)');
+  num(hull, 'hullSpeed', 1.5, 6, 0.1, 'Hump speed (m/s)');
+  num(hull, 'humpGain', 0, 3, 0.05, 'Hump resistance');
+  num(hull, 'planeStart', 2, 10, 0.1, 'Plane start (m/s)');
+  num(hull, 'planeFull', 4, 16, 0.1, 'Plane full (m/s)');
+  num(hull, 'planeDragCut', 0, 0.9, 0.01, 'Plane drag cut');
+  num(hull, 'planeLift', 0, 0.9, 0.01, 'Plane lift');
+  num(hull, 'trimHump', 0, 1, 0.01, 'Hump trim');
+  num(hull, 'latDragLin', 0, 8000, 50, 'Keel grip (lin)');
+  num(hull, 'latDragQuad', 0, 8000, 50, 'Keel grip (quad)');
+  num(hull, 'windage', 0, 6, 0.05, 'Windage');
+
+  const cam = gui.addFolder('Camera').close();
+  num(cam, 'camDist', 5, 30, 0.5, 'Distance');
+  num(cam, 'camHeight', 1, 14, 0.25, 'Height');
+  num(cam, 'camLag', 0.5, 10, 0.1, 'Follow speed');
+  num(cam, 'fovBase', 40, 90, 1, 'FOV');
+  num(cam, 'fovSpeed', 0, 1.5, 0.01, 'FOV per m/s');
+
+  const tools = {
+    reset: () => h.onReset(),
+    defaults: () => { Object.assign(P, DEFAULTS); h.onSea(); gui.controllersRecursive().forEach((c) => c.updateDisplay()); },
+    copy: () => void navigator.clipboard?.writeText(JSON.stringify(P, null, 2)),
+  };
+  gui.add(tools, 'reset').name('Reset boat (R)');
+  gui.add(tools, 'defaults').name('Restore defaults');
+  gui.add(tools, 'copy').name('Copy params as JSON');
+  return gui;
+}

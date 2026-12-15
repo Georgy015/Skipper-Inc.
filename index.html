@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skipper Inc. — boat-feel prototype</title>
+<meta name="theme-color" content="#00cde9">
+<style>
+  :root { --navy:#0b2a6b; --orange:#ff6b2c; --sun:#ffc42e; --cyan:#00cde9; --foam:#fff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#00cde9; font-family:'Nunito',system-ui,sans-serif; color:var(--navy); user-select:none; -webkit-user-select:none; }
+  canvas#game { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .hud { position:fixed; pointer-events:none; }
+  .panel { background:rgba(255,255,255,.92); border:3px solid var(--navy); border-radius:16px; box-shadow:0 4px 0 var(--orange); padding:8px 14px; }
+  .title { font-family:'Lilita One',sans-serif; color:#fff; -webkit-text-stroke:3px var(--navy); paint-order:stroke fill; text-shadow:3px 3px 0 var(--orange); letter-spacing:.5px; }
+  #brand { top:14px; left:16px; font-size:30px; }
+  #brand small { display:block; font-size:13px; -webkit-text-stroke:2px var(--navy); text-shadow:2px 2px 0 var(--orange); }
+  #speedo { left:50%; bottom:18px; transform:translateX(-50%); display:flex; gap:18px; align-items:center; padding:8px 22px; }
+  #speedo .num { font-family:'Lilita One',sans-serif; font-size:52px; line-height:1; min-width:84px; text-align:right; }
+  #speedo .unit { font-weight:800; font-size:14px; margin-left:-12px; align-self:flex-end; padding-bottom:6px; }
+  #wheel { width:64px; height:64px; }
+  #throttle { width:34px; height:92px; border:3px solid var(--navy); border-radius:10px; background:#d9f6fb; position:relative; overflow:hidden; }
+  #throttle .zero { position:absolute; left:0; right:0; height:3px; background:var(--navy); }
+  #throttle .fill { position:absolute; left:0; right:0; background:var(--orange); }
+  .lbl { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; text-align:center; margin-top:2px; }
+  #side { left:16px; top:84px; width:200px; display:flex; flex-direction:column; gap:8px; }
+  .row { display:flex; justify-content:space-between; font-weight:800; font-size:14px; }
+  .bar { height:12px; border:2px solid var(--navy); border-radius:8px; background:#d9f6fb; overflow:hidden; }
+  .bar > i { display:block; height:100%; width:50%; background:var(--sun); }
+  #help { left:16px; bottom:16px; font-size:13px; line-height:1.55; font-weight:700; max-width:300px; opacity:.95; }
+  kbd { background:var(--navy); color:#fff; border-radius:5px; padding:1px 6px; font-size:12px; font-weight:800; }
+  #compass { left:50%; top:12px; transform:translateX(-50%); font-family:'Lilita One',sans-serif; font-size:20px; padding:2px 16px; }
+  #start { position:fixed; inset:0; background:#00cde9 url(./cover.webp) center/cover no-repeat; display:flex; align-items:flex-end; justify-content:center; padding-bottom:6vh; cursor:pointer; z-index:10; }
+  #start span { font-size:clamp(18px,3vw,30px); padding:10px 28px; }
+  #start.hide { display:none; }
+  .hidden-gui { display:none !important; }
+  .lil-gui.autoPlace { top:10px !important; right:10px !important; max-height:calc(100vh - 20px); overflow:auto; }
+  @media (max-width:760px) { #help { display:none; } #side { width:150px; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="brand" class="hud title">Skipper Inc.<small>boat-feel prototype</small></div>
+<div id="compass" class="hud panel"><span id="hdg">000°</span></div>
+
+<div id="speedo" class="hud panel">
+  <div><svg id="wheel" viewBox="-50 -50 100 100"><g id="wheelg">
+    <circle r="40" fill="none" stroke="#1e232b" stroke-width="12"/><circle r="40" fill="none" stroke="#c8cfd8" stroke-width="2" opacity=".6"/>
+    <path d="M0 0 L0 -36 M0 0 L31 18 M0 0 L-31 18" stroke="#c8cfd8" stroke-width="7" stroke-linecap="round"/>
+    <circle r="12" fill="#0b2a6b" stroke="#c8cfd8" stroke-width="3"/><rect x="-3" y="-44" width="6" height="10" fill="#ff6b2c"/>
+  </g></svg><div class="lbl">Helm</div></div>
+  <div class="num" id="kn">0</div><div class="unit">KN</div>
+  <div><div id="throttle"><div class="fill" id="thfill"></div><div class="zero" id="thzero"></div></div><div class="lbl">Throttle</div></div>
+</div>
+
+<div id="side" class="hud panel">
+  <div><div class="row"><span>Comfort</span><span id="comfortv">100</span></div><div class="bar"><i id="comfort"></i></div></div>
+  <div class="row"><span>Pitch</span><span id="pitch">0.0°</span></div>
+  <div class="row"><span>Roll</span><span id="roll">0.0°</span></div>
+  <div class="row"><span>Waves</span><span id="waveh">0.0 m</span></div>
+  <div class="row"><span>Mode</span><span id="mode">—</span></div>
+</div>
+
+<div id="help" class="hud panel">
+  <kbd>W</kbd>/<kbd>S</kbd> throttle lever (stays put) &nbsp; <kbd>A</kbd>/<kbd>D</kbd> steer<br>
+  <kbd>Space</kbd> idle &nbsp; <kbd>0</kbd>–<kbd>9</kbd> throttle preset &nbsp; <kbd>R</kbd> reset<br>
+  Drag to look around &nbsp; <kbd>M</kbd> mute &nbsp; <kbd>H</kbd> tuning panel
+</div>
+
+<div id="start"><span class="title panel" style="color:#fff">Click or press any key to take the helm</span></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
