@@ -6,8 +6,8 @@ import { G, P } from '../params';
  */
 export const NUM_WAVES = 5;
 
-const LENGTHS = [58, 33, 19, 11, 6.5]; // metres
-const AMP_RATIO = [1, 0.55, 0.3, 0.16, 0.08];
+const LENGTHS = [78, 45, 26, 15, 8.5]; // metres
+const AMP_RATIO = [1, 0.5, 0.28, 0.15, 0.07];
 const DIR_OFFSET_DEG = [0, 18, -25, 40, -55];
 
 export interface WaveSet {

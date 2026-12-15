@@ -4,14 +4,15 @@ import { DEFAULTS, P, type Params } from '../params';
 export interface DebugHooks {
   onSea: () => void;
   onReset: () => void;
+  onVisuals: () => void;
 }
 
 const PRESETS: Record<string, Partial<Params>> = {
-  'Glassy calm': { waveScale: 0.12, choppiness: 0.4, windSpeed: 1 },
-  'Light chop': { waveScale: 0.35, choppiness: 0.6, windSpeed: 4 },
-  'Fresh breeze': { waveScale: 0.7, choppiness: 0.7, windSpeed: 8 },
-  Rough: { waveScale: 1.4, choppiness: 0.85, windSpeed: 14 },
-  Storm: { waveScale: 2.6, choppiness: 0.95, windSpeed: 22 },
+  'Glassy calm': { waveScale: 0.12, choppiness: 0.4, windSpeed: 1, cloudCover: 0.15 },
+  'Light chop': { waveScale: 0.35, choppiness: 0.6, windSpeed: 4, cloudCover: 0.3 },
+  'Fresh breeze': { waveScale: 0.7, choppiness: 0.7, windSpeed: 8, cloudCover: 0.4 },
+  Rough: { waveScale: 1.4, choppiness: 0.85, windSpeed: 14, cloudCover: 0.8 },
+  Storm: { waveScale: 2.6, choppiness: 0.95, windSpeed: 22, cloudCover: 1 },
 };
 
 export function createDebug(h: DebugHooks): GUI {
@@ -33,11 +34,25 @@ export function createDebug(h: DebugHooks): GUI {
   num(sea, 'windDir', -180, 180, 1, 'Wave dir (°)', h.onSea);
   num(sea, 'windSpeed', 0, 30, 0.5, 'Wind (m/s)');
   num(sea, 'waveSpeed', 0, 3, 0.05, 'Sea speed ×');
+  num(sea, 'cloudCover', 0, 1, 0.01, 'Cloud cover', h.onSea);
+  num(sea, 'waveSlope', 0, 1.5, 0.05, 'Wave wallow');
+
+  const vis = gui.addFolder('Look').close();
+  num(vis, 'exposure', 0.3, 2, 0.01, 'Exposure', h.onVisuals);
+  num(vis, 'bloom', 0, 1.5, 0.01, 'Bloom', h.onVisuals);
+
+  const stab = gui.addFolder('Stability').close();
+  num(stab, 'rollSoftDeg', 8, 40, 1, 'Roll: stiffens (°)');
+  num(stab, 'rollHardDeg', 15, 60, 1, 'Roll: hard stop (°)');
+  num(stab, 'pitchSoftDeg', 8, 40, 1, 'Pitch: stiffens (°)');
+  num(stab, 'pitchHardDeg', 15, 60, 1, 'Pitch: hard stop (°)');
+  num(stab, 'rightingK', 0, 600000, 5000, 'Righting strength');
 
   const eng = gui.addFolder('Engine & helm').close();
   num(eng, 'enginePower', 1000, 12000, 50, 'Thrust (N)');
   num(eng, 'maxSteerDeg', 5, 45, 1, 'Max steer (°)');
   num(eng, 'throttleRate', 0.2, 3, 0.05, 'Lever speed');
+  num(eng, 'throttleReturn', 0.05, 2, 0.05, 'Lever ease-off');
   num(eng, 'steerRate', 0.5, 6, 0.1, 'Wheel speed');
   num(eng, 'steerReturn', 0.5, 6, 0.1, 'Wheel centring');
   num(eng, 'rudderGain', 0, 80, 0.5, 'Rudder force');

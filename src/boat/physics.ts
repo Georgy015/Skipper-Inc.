@@ -72,7 +72,13 @@ export class BoatPhysics {
 
   /** Move the throttle lever / wheel with the player's intent. */
   control(dt: number, throttleDir: number, steerTarget: number): void {
-    this.throttle = Math.min(1, Math.max(-0.5, this.throttle + throttleDir * P.throttleRate * dt));
+    if (throttleDir !== 0) {
+      this.throttle = Math.min(1, Math.max(-0.5, this.throttle + throttleDir * P.throttleRate * dt));
+    } else {
+      // lever eases back to idle, so the boat slows down gradually once you let go
+      const m = P.throttleReturn * dt;
+      this.throttle += Math.abs(this.throttle) <= m ? -this.throttle : -Math.sign(this.throttle) * m;
+    }
     const rate = steerTarget === 0 ? P.steerReturn : P.steerRate;
     const d = steerTarget - this.steer;
     const m = rate * dt;
@@ -103,7 +109,8 @@ export class BoatPhysics {
     const wLocal = this.w;
     for (const lp of HULL_POINTS) {
       const wp = this.tmpV.copy(lp).applyQuaternion(q).add(this.pos);
-      const depth = waterHeight(wp.x, wp.z, t) - wp.y;
+      const wh = waterHeight(wp.x, wp.z, t);
+      const depth = wh - wp.y;
       if (depth <= 0) continue;
       // point velocity (world) = v + w_world x r
       const rel = this.iv.copy(lp).applyQuaternion(q);
@@ -112,7 +119,10 @@ export class BoatPhysics {
       let fy = P.buoyK * Math.min(depth, MAX_IMMERSION) - P.buoyDamp * pvy;
       if (fy < 0) fy = 0;
       if (pvy < -maxImpact) maxImpact = -pvy;
-      const fl = this.tmpF.set(0, fy, 0).applyQuaternion(this.invQ);
+      // buoyancy acts along the surface normal, so wave slopes shove the hull sideways
+      const sx = (waterHeight(wp.x + 0.6, wp.z, t) - wh) / 0.6;
+      const sz = (waterHeight(wp.x, wp.z + 0.6, t) - wh) / 0.6;
+      const fl = this.tmpF.set(-sx * fy * P.waveSlope, fy, -sz * fy * P.waveSlope).applyQuaternion(this.invQ);
       F.add(fl);
       T.add(this.tmpV.copy(lp).cross(fl));
       wet++;
@@ -167,6 +177,15 @@ export class BoatPhysics {
     // trim: bow rises through the hump
     T.x += P.trimHump * thrust * hump * (1 - plane) * 2.2;
 
+    // nonlinear righting: stiffens quickly beyond the soft limits so a hard turn is rough, not fatal
+    this.e.setFromQuaternion(q, 'YXZ');
+    const rollNow = -this.e.z;
+    const pitchNow = this.e.x;
+    const rOver = Math.max(0, Math.abs(rollNow) - (P.rollSoftDeg * Math.PI) / 180);
+    const pOver = Math.max(0, Math.abs(pitchNow) - (P.pitchSoftDeg * Math.PI) / 180);
+    T.z += Math.sign(rollNow) * P.rightingK * rOver * rOver - (rOver > 0 ? 2500 * wLocal.z : 0);
+    T.x -= Math.sign(pitchNow) * P.rightingK * 1.6 * pOver * pOver + (pOver > 0 ? 4000 * wLocal.x : 0);
+
     // wind pushes the hull
     const wd = (P.windDir * Math.PI) / 180;
     const wForce = P.windage * P.windSpeed * P.windSpeed;
@@ -196,6 +215,23 @@ export class BoatPhysics {
       this.dq.setFromAxisAngle(this.tmpV.copy(w).normalize(), ang);
       q.multiply(this.dq).normalize();
     }
+
+    // hard stop: whatever the sea does, the hull cannot go past these angles (no capsizing)
+    this.e.setFromQuaternion(q, 'YXZ');
+    const hr = (P.rollHardDeg * Math.PI) / 180;
+    const hp = (P.pitchHardDeg * Math.PI) / 180;
+    let clamped = false;
+    if (Math.abs(this.e.z) > hr) {
+      this.e.z = Math.sign(this.e.z) * hr;
+      if (Math.sign(w.z) === Math.sign(this.e.z)) w.z *= -0.25;
+      clamped = true;
+    }
+    if (Math.abs(this.e.x) > hp) {
+      this.e.x = Math.sign(this.e.x) * hp;
+      if (Math.sign(w.x) === Math.sign(this.e.x)) w.x *= -0.25;
+      clamped = true;
+    }
+    if (clamped) q.setFromEuler(this.e);
   }
 
   private updateMetrics(dt: number): void {

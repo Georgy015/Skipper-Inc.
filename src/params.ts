@@ -21,6 +21,7 @@ export interface Params {
   enginePower: number; // max thrust, N
   maxSteerDeg: number; // outboard swing
   throttleRate: number; // lever speed, 1/s
+  throttleReturn: number; // lever eases back to idle when W is released, 1/s
   steerRate: number; // wheel speed, 1/s
   steerReturn: number; // self-centring speed, 1/s
   // water resistance
@@ -39,6 +40,17 @@ export interface Params {
   rudderGain: number; // hydrodynamic rudder force
   heel: number; // banking in turns
   windage: number; // N per (m/s)^2
+  waveSlope: number; // how much the hull is pushed sideways by wave slopes (rough-sea wallowing)
+  // stability: the boat is rough in a hard manoeuvre but never capsizes
+  rollSoftDeg: number;
+  rollHardDeg: number;
+  pitchSoftDeg: number;
+  pitchHardDeg: number;
+  rightingK: number;
+  // visuals
+  exposure: number;
+  bloom: number;
+  cloudCover: number; // 0 clear .. 1 overcast
   // camera
   camDist: number;
   camHeight: number;
@@ -59,30 +71,40 @@ export const DEFAULTS: Params = {
   buoyDamp: 1100,
   inertiaRoll: 2200,
   inertiaPitch: 6000,
-  inertiaYaw: 5500,
+  inertiaYaw: 6500,
   angDamp: 350,
 
-  enginePower: 4800,
-  maxSteerDeg: 26,
-  throttleRate: 0.7,
-  steerRate: 2.4,
-  steerReturn: 3.2,
+  enginePower: 2300,
+  maxSteerDeg: 24,
+  throttleRate: 0.6,
+  throttleReturn: 0.2,
+  steerRate: 1.7,
+  steerReturn: 2.2,
 
-  dragLin: 180,
+  dragLin: 150,
   dragQuad: 26,
   hullSpeed: 3.2,
   humpGain: 0.9,
-  planeStart: 4.5,
-  planeFull: 9,
+  planeStart: 9,
+  planeFull: 14,
   planeDragCut: 0.45,
   planeLift: 0.45,
   trimHump: 0.22,
-  latDragLin: 2500,
-  latDragQuad: 1800,
+  latDragLin: 1800,
+  latDragQuad: 1200,
   yawDamp: 8000,
   rudderGain: 10,
   heel: 900,
   windage: 1.6,
+  waveSlope: 0.5,
+  rollSoftDeg: 20,
+  rollHardDeg: 36,
+  pitchSoftDeg: 18,
+  pitchHardDeg: 28,
+  rightingK: 250000,
+  exposure: 0.95,
+  bloom: 0.35,
+  cloudCover: 0.4,
 
   camDist: 13,
   camHeight: 5,

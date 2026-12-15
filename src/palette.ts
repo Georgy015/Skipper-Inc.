@@ -15,4 +15,4 @@ export const C = {
 } as const;
 
 /** Direction towards the sun (normalised in shaders). */
-export const SUN_DIR: [number, number, number] = [-0.28, 0.4, -0.87];
+export const SUN_DIR: [number, number, number] = [-0.30, 0.47, -0.83];

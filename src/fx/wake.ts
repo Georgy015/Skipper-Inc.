@@ -19,9 +19,9 @@ varying float vAlpha;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float d = length(c);
-  float a = smoothstep(0.5, 0.32, d) * vAlpha;   // soft cartoon blob
+  float a = smoothstep(0.5, 0.05, d) * vAlpha * 0.55;   // soft foam puff
   if (a < 0.02) discard;
-  gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+  gl_FragColor = vec4(0.9, 0.95, 0.97, a);
   #include <colorspace_fragment>
 }
 `;

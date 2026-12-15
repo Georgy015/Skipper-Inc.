@@ -2,6 +2,10 @@ import '@fontsource/lilita-one/400.css';
 import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/800.css';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { EngineAudio } from './audio';
 import { buildBoat } from './boat/boatModel';
 import { BoatPhysics } from './boat/physics';
@@ -20,7 +24,8 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = P.exposure;
 
 const scene = new THREE.Scene();
 const sky = new Sky();
@@ -28,9 +33,11 @@ const ocean = new Ocean();
 scene.add(sky.group, ocean.group);
 
 const sunDir = new THREE.Vector3(...SUN_DIR).normalize();
-const sun = new THREE.DirectionalLight(0xfff4d6, 2.8);
+const sun = new THREE.DirectionalLight(0xfff0d0, 3.4);
 sun.position.copy(sunDir).multiplyScalar(100);
-scene.add(sun, new THREE.HemisphereLight(0xe6fbff, 0x3f8fd0, 1.6));
+scene.add(sun);
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envTarget: THREE.WebGLRenderTarget | null = null;
 
 const boat = new BoatPhysics();
 const boatMesh = buildBoat();
@@ -40,20 +47,44 @@ scene.add(wake.points);
 
 const chase = new ChaseCamera(innerWidth / innerHeight);
 const input = new Input(canvas);
+
+// HDR post-processing: MSAA scene -> bloom (only the sun and glints exceed the threshold) -> filmic tone map
+const makeTarget = () => new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, makeTarget());
+composer.setPixelRatio(renderer.getPixelRatio());
+composer.setSize(innerWidth, innerHeight);
+composer.addPass(new RenderPass(scene, chase.camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), P.bloom, 0.6, 1.0);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
 const hud = new Hud();
 const audio = new EngineAudio();
 
 let simTime = 0;
+/** Sea state, wind and sky changed: refresh waves, sky cube, ocean uniforms and lighting. */
 const onSea = () => {
   updateWaves();
   ocean.syncWaves();
+  sky.setCover(P.cloudCover);
+  sky.refreshNow(renderer);
+  ocean.setSky(sky.cube.texture, sky.sunK, sky.over, P.windSpeed);
+  sun.intensity = 3.4 * sky.sunK;
+  envTarget?.dispose();
+  envTarget = pmrem.fromCubemap(sky.cube.texture);
+  scene.environment = envTarget.texture;
+  scene.environmentIntensity = 0.9;
+};
+const onVisuals = () => {
+  renderer.toneMappingExposure = P.exposure;
+  bloom.strength = P.bloom;
 };
 const resetBoat = () => {
   boat.reset(0, 0, 0, simTime);
   chase.snap(boat);
 };
-createDebug({ onSea, onReset: resetBoat }).close();
+createDebug({ onSea, onReset: resetBoat, onVisuals }).close();
 resetBoat();
+onSea();
 
 const startEl = document.getElementById('start')!;
 let started = false;
@@ -68,6 +99,7 @@ addEventListener('keydown', start);
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
   chase.camera.aspect = innerWidth / innerHeight;
   chase.camera.updateProjectionMatrix();
 });
@@ -88,7 +120,6 @@ function frame(now: number): void {
       else if (code === 'Space' || code === 'KeyX') boat.throttle = 0;
       else if (code === 'KeyM') audio.toggleMute();
       else if (code === 'KeyH') document.querySelector('.lil-gui.autoPlace')?.classList.toggle('hidden-gui');
-      else if (/^Digit[0-9]$/.test(code)) boat.throttle = Number(code.slice(5)) / 9;
     }
     boat.control(dt, input.throttleDir, input.steerTarget);
     boat.step(dt, simTime);
@@ -104,7 +135,7 @@ function frame(now: number): void {
   chase.update(dt, simTime, boat, input.look);
   const cp = chase.camera.position;
   ocean.update(simTime, cp);
-  sky.update(cp);
+  sky.update(cp, simTime, renderer);
   audio.update(boat.rpm, Math.abs(boat.forwardSpeed), boat.slam);
 
   hudTimer += dt;
@@ -114,10 +145,10 @@ function frame(now: number): void {
     hud.update(boat, P.waveScale * 2.2);
   }
 
-  renderer.render(scene, chase.camera);
+  composer.render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals };

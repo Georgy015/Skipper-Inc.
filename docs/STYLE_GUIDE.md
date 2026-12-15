@@ -3,6 +3,10 @@
 Source art: `art/cover/` (16:9, 2:3 and 1:1 covers: chrome-and-leather helm wheel rising out of
 stylized waves, big yellow sun, cream clouds, chunky italic logo).
 
+> **Update (prototype feedback):** the in-game look is now **semi-realistic** (physically-inspired water,
+> sky and clouds, HDR + bloom + filmic tone mapping). The covers stay the brand/marketing look; the palette
+> below still drives UI, logo and boat livery, but the sea and sky follow real-world colours.
+
 ## Mood
 Bright, sunny, punchy and cartoon-like. Painterly "anime-wave" water with white foam curls, saturated
 tropical colors, glossy chrome details. Fun and welcoming rather than gritty simulation.
