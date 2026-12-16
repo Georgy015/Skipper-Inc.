@@ -21,6 +21,9 @@ import { Sky } from './sky';
 import { createDebug } from './ui/debug';
 import { Hud } from './ui/hud';
 
+const buildEl = document.getElementById('build');
+if (buildEl) buildEl.textContent = `build ${__BUILD__}`;
+
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
