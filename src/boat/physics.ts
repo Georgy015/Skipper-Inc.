@@ -7,13 +7,16 @@ import { waterHeight } from '../ocean/waves';
  * they emerge from the hull points sampling the moving water surface.
  * Local axes: +X right, +Y up, -Z forward (bow).
  */
-const HULL_Y = -0.4;
-const HULL_POINTS: THREE.Vector3[] = [];
-for (const z of [-2.6, -0.9, 0.9, 2.6]) {
-  for (const x of [-0.9, 0.9]) HULL_POINTS.push(new THREE.Vector3(x, HULL_Y, z));
-}
-const STERN = new THREE.Vector3(0, -0.35, 2.8); // outboard / propeller
-const LIFT_POINT = new THREE.Vector3(0, HULL_Y, -0.7);
+/**
+ * Skipper 13 skiff: 4.0 m x 1.6 m. Local frame origin = centre of mass, placed 0.12 m above the
+ * model's origin (which sits on the resting waterline), so the hull bottom is 0.325 m below it.
+ */
+const HULL_Y = -0.33;
+const HULL_POINTS: THREE.Vector3[] = [
+  [-0.5, -1.7], [0.5, -1.7], [-0.68, -0.6], [0.68, -0.6], [-0.7, 0.6], [0.7, 0.6], [-0.6, 1.7], [0.6, 1.7],
+].map(([x, z]) => new THREE.Vector3(x, HULL_Y, z));
+const STERN = new THREE.Vector3(0, -0.4, 2.05); // outboard propeller
+const LIFT_POINT = new THREE.Vector3(0, HULL_Y, -0.5);
 const MAX_IMMERSION = 1.0;
 
 const smooth = (a: number, b: number, x: number): number => {

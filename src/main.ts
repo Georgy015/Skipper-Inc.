@@ -7,7 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { EngineAudio } from './audio';
-import { buildBoat } from './boat/boatModel';
+import { BoatVisual } from './boat/boatVisual';
+import { SKIPPER_13 } from './data/boats';
 import { BoatPhysics } from './boat/physics';
 import { ChaseCamera } from './camera';
 import { Wake } from './fx/wake';
@@ -40,8 +41,10 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 let envTarget: THREE.WebGLRenderTarget | null = null;
 
 const boat = new BoatPhysics();
-const boatMesh = buildBoat();
+const boatVisual = new BoatVisual(SKIPPER_13);
+const boatMesh = boatVisual.root;
 scene.add(boatMesh);
+void boatVisual.load();
 const wake = new Wake();
 scene.add(wake.points);
 
@@ -129,6 +132,7 @@ function frame(now: number): void {
   // visuals
   boatMesh.position.copy(boat.pos);
   boatMesh.quaternion.copy(boat.quat);
+  boatVisual.update(dt, boat.steer, boat.rpm, boat.throttle);
   fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
   right.set(1, 0, 0).applyQuaternion(boat.quat).setY(0).normalize();
   if (started) wake.update(dt, simTime, boat.pos, fwd, right, Math.abs(boat.forwardSpeed), boat.planing, boat.slam);
@@ -151,4 +155,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual };

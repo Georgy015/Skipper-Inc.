@@ -41,13 +41,13 @@ export class ChaseCamera {
     const h = P.camHeight + lookPitch * dist * 0.8;
     this.target.set(b.pos.x + Math.sin(yaw) * dist, 0, b.pos.z + Math.cos(yaw) * dist);
     const surface = waterHeight(this.target.x, this.target.z, t);
-    this.target.y = Math.max(b.pos.y + h, surface + 1.2);
+    this.target.y = Math.max(b.pos.y + h, surface + 0.9);
     this.camera.position.copy(this.target);
     if (this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
     }
-    this.look.set(b.pos.x - Math.sin(yaw) * 6, b.pos.y + 1.4, b.pos.z - Math.cos(yaw) * 6);
+    this.look.set(b.pos.x - Math.sin(yaw) * 4.5, b.pos.y + 1.0, b.pos.z - Math.cos(yaw) * 4.5);
     this.camera.lookAt(this.look);
   }
 }

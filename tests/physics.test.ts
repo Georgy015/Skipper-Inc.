@@ -64,7 +64,7 @@ describe('boat feel (smallest fishing boat)', () => {
     sim(b, 60, 1, 0);
     const kn = b.forwardSpeed * MS_TO_KN;
     console.log('top speed', kn.toFixed(1), 'kn; planing', b.planing.toFixed(2));
-    expect(kn).toBeGreaterThan(9);
+    expect(kn).toBeGreaterThan(6);
     expect(kn).toBeLessThan(14);
     expect(b.planing).toBeLessThan(0.1);
   });

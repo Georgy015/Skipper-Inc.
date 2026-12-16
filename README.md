@@ -54,6 +54,8 @@ The **Boat feel tuning** panel (top right) edits every physics number live: sea 
 
 ## Known limits (prototype)
 
-- Placeholder boat model (procedural, still cartoon-ish); real boats come from the supplied art.
+- Only one boat so far: **Skipper 13** (4.0 m x 1.6 m skiff, `public/models/skipper13.glb`, 17k triangles).
+  Boat data lives in `src/data/boats.ts`; physics numbers are scaled to this hull. Price / reputation /
+  capacity fields are placeholders.
 - Keyboard only (touch / gamepad planned), no collisions, no land, no missions, no save.
 - Tuned by numbers and a software-rendered browser: **performance on real GPUs / phones is not yet measured.**

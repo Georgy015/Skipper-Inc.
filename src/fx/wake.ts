@@ -81,14 +81,14 @@ export class Wake {
       while (this.acc > 1) {
         this.acc -= 1;
         const side = Math.random() < 0.5 ? -1 : 1;
-        const back = 2.7 + Math.random() * 0.6;
-        const x = boat.x - fwd.x * back + right.x * (side * (0.3 + Math.random() * 0.7));
-        const z = boat.z - fwd.z * back + right.z * (side * (0.3 + Math.random() * 0.7));
+        const back = 2.0 + Math.random() * 0.5;
+        const x = boat.x - fwd.x * back + right.x * (side * (0.2 + Math.random() * 0.5));
+        const z = boat.z - fwd.z * back + right.z * (side * (0.2 + Math.random() * 0.5));
         this.spawn(x, 0, z, 0, 0, 0, 1.0 + Math.random() * 0.8 + speed * 0.04, 3.2 + Math.random() * 1.8, 0);
         // bow wave spreading sideways
         if (Math.random() < 0.6) {
-          const bx = boat.x + fwd.x * 2.4 + right.x * side * 0.9;
-          const bz = boat.z + fwd.z * 2.4 + right.z * side * 0.9;
+          const bx = boat.x + fwd.x * 1.8 + right.x * side * 0.6;
+          const bz = boat.z + fwd.z * 1.8 + right.z * side * 0.6;
           this.spawn(bx, 0, bz, right.x * side * 0.6, 0, right.z * side * 0.6, 0.7 + speed * 0.03, 1.6, 0);
         }
       }
@@ -98,8 +98,8 @@ export class Wake {
     const n = Math.floor(sprayRate * dt + Math.random());
     for (let k = 0; k < n; k++) {
       const side = Math.random() < 0.5 ? -1 : 1;
-      const bx = boat.x + fwd.x * 2.0 + right.x * side * 1.0;
-      const bz = boat.z + fwd.z * 2.0 + right.z * side * 1.0;
+      const bx = boat.x + fwd.x * 1.5 + right.x * side * 0.7;
+      const bz = boat.z + fwd.z * 1.5 + right.z * side * 0.7;
       const by = waterHeight(bx, bz, t) + 0.2;
       const out = 1.5 + Math.random() * 2.5;
       this.spawn(bx, by, bz, right.x * side * out + fwd.x * speed * 0.4, 2 + Math.random() * 3.5, right.z * side * out + fwd.z * speed * 0.4, 0.28 + Math.random() * 0.2, 0.7 + Math.random() * 0.5, 1);
