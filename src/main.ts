@@ -168,4 +168,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean, chase };

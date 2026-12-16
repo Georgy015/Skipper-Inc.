@@ -231,7 +231,7 @@ export class Wake {
 
     // --- spray: droplets off the bow, much more when the hull slams into a wave
     const chop = Math.min(1.6, 0.4 + s.sea * 0.9);
-    const sprayRate = (moving ? speed * speed * 0.9 * chop : 0) + s.slam * 420;
+    const sprayRate = (moving ? speed * speed * 0.9 * 0.75 * chop : 0) + s.slam * 420 * 0.75;
     this.sprayAcc += dt * sprayRate;
     while (this.sprayAcc >= 1) {
       this.sprayAcc -= 1;
@@ -242,7 +242,7 @@ export class Wake {
       this.spawn(SPRAY, p.x, surf(p.x, p.z) + 0.05, p.z, right.x * side * out + fwd.x * speed * 0.5, up, right.z * side * out + fwd.z * speed * 0.5, 0.05 + R() * 0.09, 0.5 + R() * 0.7, 0.7 + R() * 0.3);
     }
     // mist: a hazy plume rising off the stem
-    const mistRate = (moving ? speed * speed * 0.12 * chop : 0) + s.slam * 90;
+    const mistRate = (moving ? speed * speed * 0.12 * 0.75 * chop : 0) + s.slam * 90 * 0.75;
     this.mistAcc += dt * mistRate;
     while (this.mistAcc >= 1) {
       this.mistAcc -= 1;
