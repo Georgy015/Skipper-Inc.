@@ -52,6 +52,7 @@ export class BoatVisual {
       this.wheel = model.getObjectByName(this.spec.nodes.wheel) ?? undefined;
       this.outboard = model.getObjectByName(this.spec.nodes.outboard) ?? undefined;
       this.propeller = model.getObjectByName(this.spec.nodes.propeller) ?? undefined;
+      if (this.spec.design) applyDesign(model, this.spec.design, [this.wheel, this.outboard, this.propeller]);
       this.hull = buildHullProfile(model, [this.wheel, this.outboard]);
       this.root.remove(this.root.getObjectByName('placeholder')!);
       this.root.add(model);
@@ -138,4 +139,55 @@ function buildHullProfile(model: THREE.Object3D, skip: (THREE.Object3D | undefin
     halfWidth[i] = widthAtModelX(mx);
   }
   return { halfWidth, z0, dz };
+}
+
+type Design = NonNullable<BoatSpec['design']>;
+const sstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Re-paints the boat and reshapes the bow so it has its own silhouette and colours. */
+function applyDesign(model: THREE.Object3D, d: Design, moving: (THREE.Object3D | undefined)[]): void {
+  model.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const toModel = new THREE.Matrix4();
+  const fromModel = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+  const done = new Set<THREE.BufferGeometry>();
+  const paint: Record<string, THREE.Color> = { Atlantic: new THREE.Color(d.hullColor), Graphite: new THREE.Color(d.cowlColor) };
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    // livery (clone so shared materials are not changed elsewhere)
+    const recolor = (mat: THREE.Material): THREE.Material => {
+      const c = paint[mat.name];
+      if (!c) return mat;
+      const n = mat.clone();
+      (n as THREE.MeshStandardMaterial).color.copy(c);
+      return n;
+    };
+    m.material = Array.isArray(m.material) ? m.material.map(recolor) : recolor(m.material);
+    // hull warp: only parts that are fixed to the hull (not wheel / outboard / propeller)
+    for (let a: THREE.Object3D | null = m; a; a = a.parent) if (moving.includes(a)) return;
+    if (done.has(m.geometry)) return;
+    done.add(m.geometry);
+    toModel.multiplyMatrices(inv, m.matrixWorld);
+    fromModel.copy(toModel).invert();
+    const pos = m.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(toModel);
+      const bow = sstep(0.6, 2.0, v.x);
+      v.z *= 1 - d.bowNarrow * bow;
+      v.y += d.bowSheer * sstep(0.3, 2.0, v.x) * sstep(0.1, 0.5, v.y);
+      if (v.x > 0) v.x *= d.bowStretch;
+      v.applyMatrix4(fromModel);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+    m.geometry.computeBoundingSphere();
+  });
+  // keep the helm where it was relative to the (stretched) deck
+  for (const n of moving) if (n && n.position.x > 0) n.position.x *= d.bowStretch;
 }

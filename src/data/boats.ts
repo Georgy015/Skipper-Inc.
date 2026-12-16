@@ -13,6 +13,14 @@ export interface BoatSpec {
   /** Model-space point that is the physics centre of mass (origin sits on the resting waterline). */
   comInModel: [number, number, number];
   nodes: { wheel: string; outboard: string; propeller: string };
+  /** Our own look: livery colours and a hull-shape warp so the boat is not a copy of any real model. */
+  design?: {
+    hullColor: string; // replaces the 'Atlantic' hull paint
+    cowlColor: string; // replaces the 'Graphite' engine cowling
+    bowStretch: number; // lengthens the bow (1 = unchanged)
+    bowNarrow: number; // 0..1 pinch of the bow plan-view
+    bowSheer: number; // metres of extra bow height
+  };
   // economy / progression (placeholders)
   price: number;
   reputationRequired: number;
@@ -21,14 +29,15 @@ export interface BoatSpec {
 }
 
 export const SKIPPER_13: BoatSpec = {
-  id: 'skipper13',
-  name: 'Skipper 13',
+  id: 'skipper-skiff',
+  name: 'Skipper Skiff',
   model: 'models/skipper13.glb',
   lengthM: 4.0,
   beamM: 1.6,
   modelYaw: Math.PI / 2,
   comInModel: [-0.1, 0.12, 0],
   nodes: { wheel: 'Wheel', outboard: 'Outboard', propeller: 'Propeller' },
+  design: { hullColor: '#d9531e', cowlColor: '#16424a', bowStretch: 1.1, bowNarrow: 0.28, bowSheer: 0.12 },
   price: 0,
   reputationRequired: 0,
   passengers: 4,

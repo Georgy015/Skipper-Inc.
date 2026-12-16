@@ -68,7 +68,8 @@ void main() {
   if (uHullZ.z > 0.5) {
     vec3 lp = (uHullInv * vec4(vWorld, 1.0)).xyz;
     float f = (lp.z - uHullZ.x) / uHullZ.y;
-    if (f >= 0.0 && f <= 47.0 && abs(lp.y) < 2.5) {
+    // only water above the floor (boat-local y ~ -0.05) is inside the boat; water under the hull stays
+    if (f >= 0.0 && f <= 47.0 && lp.y > -0.06 && lp.y < 2.5) {
       int i = int(f);
       float w = mix(uHullW[i], uHullW[min(i + 1, 47)], fract(f));
       if (abs(lp.x) < w) discard;

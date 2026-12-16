@@ -48,7 +48,7 @@ const boatVisual = new BoatVisual(SKIPPER_13);
 const boatMesh = boatVisual.root;
 scene.add(boatMesh);
 void boatVisual.load();
-const wake = new Wake();
+const wake = new Wake({ halfLength: 2.0, halfBeam: 0.7, sternZ: 2.05 });
 scene.add(wake.points);
 
 const chase = new ChaseCamera(innerWidth / innerHeight);
@@ -75,6 +75,7 @@ const onSea = () => {
   sky.refreshNow(renderer);
   ocean.setSky(sky.cube.texture, sky.sunK, sky.over, P.windSpeed);
   sun.intensity = 3.4 * sky.sunK;
+  wake.setLight(sky.sunK, sky.over);
   envTarget?.dispose();
   envTarget = pmrem.fromCubemap(sky.cube.texture);
   scene.environment = envTarget.texture;
@@ -139,8 +140,11 @@ function frame(now: number): void {
   boatVisual.update(dt, boat.steer, boat.rpm, boat.throttle);
   fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
   right.set(1, 0, 0).applyQuaternion(boat.quat).setY(0).normalize();
-  if (started) wake.update(dt, simTime, boat.pos, fwd, right, Math.abs(boat.forwardSpeed), boat.planing, boat.slam);
+  if (started) {
+    wake.update({ dt, t: simTime, pos: boat.pos, fwd, right, speed: Math.abs(boat.forwardSpeed), planing: boat.planing, slam: boat.slam, throttle: boat.throttle, sea: P.waveScale });
+  }
   chase.update(dt, simTime, boat, input.look);
+  wake.setView(renderer, chase.camera);
   if (boatVisual.hull && !hullSent) {
     ocean.setHull(boatVisual.hull);
     hullSent = true;
