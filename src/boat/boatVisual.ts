@@ -53,7 +53,6 @@ export class BoatVisual {
       this.outboard = model.getObjectByName(this.spec.nodes.outboard) ?? undefined;
       this.propeller = model.getObjectByName(this.spec.nodes.propeller) ?? undefined;
       if (this.spec.design) applyDesign(model, this.spec.design, [this.wheel, this.outboard, this.propeller]);
-      if (this.outboard) addEngineBranding(this.outboard);
       this.hull = buildHullProfile(model, [this.wheel, this.outboard]);
       this.root.remove(this.root.getObjectByName('placeholder')!);
       this.root.add(model);
@@ -191,62 +190,4 @@ function applyDesign(model: THREE.Object3D, d: Design, moving: (THREE.Object3D |
   });
   // keep the helm where it was relative to the (stretched) deck
   for (const n of moving) if (n && n.position.x > 0) n.position.x *= d.bowStretch;
-}
-
-/** Replaces the stock striping on the engine cowl with our own "Skipper Inc." lettering on both sides. */
-function addEngineBranding(outboard: THREE.Object3D): void {
-  // the three stripe bands (rubber, red, white) are separate sub-meshes; the cowl itself stays
-  let cowl: THREE.Mesh | undefined;
-  outboard.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const n = (m.material as THREE.Material).name;
-    if (n === 'Rubber' || n === 'Fuel red' || n === 'Stainless') {
-      if (m.name !== 'Propeller' && !isInside(m, outboard, 'Propeller')) m.visible = false;
-    }
-    if (n === 'Graphite') cowl = m;
-  });
-  if (!cowl) return;
-  cowl.geometry.computeBoundingBox();
-  const bb = cowl.geometry.boundingBox!;
-
-  const cv = document.createElement('canvas');
-  cv.width = 1024;
-  cv.height = 256;
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  const draw = () => {
-    const g = cv.getContext('2d')!;
-    g.clearRect(0, 0, cv.width, cv.height);
-    g.font = '170px "Lilita One", "Arial Black", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.lineWidth = 16;
-    g.strokeStyle = '#d9531e';
-    g.strokeText('Skipper Inc.', 512, 128);
-    g.fillStyle = '#ffffff';
-    g.fillText('Skipper Inc.', 512, 128);
-    tex.needsUpdate = true;
-  };
-  draw();
-  void document.fonts?.load('170px "Lilita One"').then(draw);
-
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, toneMapped: false });
-  const w = 0.44;
-  const cx = (bb.min.x + bb.max.x) / 2 - 0.04;
-  const half = Math.min(0.17, bb.max.z);
-  for (const side of [1, -1]) {
-    const d = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), mat);
-    d.position.set(cx, 0.27, side * (half + 0.004));
-    if (side < 0) d.rotation.y = Math.PI;
-    d.name = 'brand';
-    outboard.add(d);
-  }
-}
-
-function isInside(o: THREE.Object3D, root: THREE.Object3D, name: string): boolean {
-  for (let a: THREE.Object3D | null = o; a && a !== root; a = a.parent) if (a.name === name) return true;
-  return false;
 }
