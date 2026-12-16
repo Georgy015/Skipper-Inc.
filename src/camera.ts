@@ -47,7 +47,7 @@ export class ChaseCamera {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
     }
-    this.look.set(b.pos.x - Math.sin(yaw) * 4.5, b.pos.y + 1.0, b.pos.z - Math.cos(yaw) * 4.5);
+    this.look.set(b.pos.x - Math.sin(yaw) * dist * 0.6, b.pos.y + 1.0, b.pos.z - Math.cos(yaw) * dist * 0.6);
     this.camera.lookAt(this.look);
   }
 }

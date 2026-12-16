@@ -179,6 +179,8 @@ export class Ocean {
     const ring = new THREE.RingGeometry(130, 7000, 96, 28).rotateX(-Math.PI / 2);
     this.far = new THREE.Mesh(ring, this.material);
     this.far.frustumCulled = false;
+    this.near.renderOrder = 2; // after the boat and its water mask
+    this.far.renderOrder = 2;
     this.group.add(this.near, this.far);
     this.syncWaves();
   }
