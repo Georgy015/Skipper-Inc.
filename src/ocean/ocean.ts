@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ATMOSPHERE_GLSL } from '../atmosphere';
+import type { HullProfile } from '../boat/boatVisual';
 import { SUN_DIR } from '../palette';
 import { NUM_WAVES, waves } from './waves';
 
@@ -47,6 +48,9 @@ uniform float uSunK;
 uniform float uOver;
 uniform float uRipple;
 uniform float uFog;
+uniform mat4 uHullInv;
+uniform float uHullW[48];
+uniform vec3 uHullZ;     // z0, dz, enabled
 varying vec3 vWorld;
 varying vec2 vP0;
 varying float vDist;
@@ -60,6 +64,16 @@ vec2 ripGrad(vec2 p) {
 }
 
 void main() {
+  // water never shows inside the boat: drop pixels whose position lies within the hull footprint
+  if (uHullZ.z > 0.5) {
+    vec3 lp = (uHullInv * vec4(vWorld, 1.0)).xyz;
+    float f = (lp.z - uHullZ.x) / uHullZ.y;
+    if (f >= 0.0 && f <= 47.0 && abs(lp.y) < 2.5) {
+      int i = int(f);
+      float w = mix(uHullW[i], uHullW[min(i + 1, 47)], fract(f));
+      if (abs(lp.x) < w) discard;
+    }
+  }
   // analytic Gerstner normal and fold (Jacobian) from the same wave set as the vertex stage
   float detail = 1.0 - 0.85 * smoothstep(300.0, 2200.0, vDist);
   vec3 n = vec3(0.0, 1.0, 0.0);
@@ -167,6 +181,9 @@ export class Ocean {
         uOver: { value: 0 },
         uRipple: { value: 0.6 },
         uFog: { value: 0.00032 },
+        uHullInv: { value: new THREE.Matrix4() },
+        uHullW: { value: new Float32Array(48) },
+        uHullZ: { value: new THREE.Vector3(0, 1, 0) },
       },
     });
 
@@ -179,8 +196,6 @@ export class Ocean {
     const ring = new THREE.RingGeometry(130, 7000, 96, 28).rotateX(-Math.PI / 2);
     this.far = new THREE.Mesh(ring, this.material);
     this.far.frustumCulled = false;
-    this.near.renderOrder = 2; // after the boat and its water mask
-    this.far.renderOrder = 2;
     this.group.add(this.near, this.far);
     this.syncWaves();
   }
@@ -201,6 +216,23 @@ export class Ocean {
     u.uSunK.value = sunK;
     u.uOver.value = over;
     u.uRipple.value = Math.min(1.6, 0.25 + windSpeed / 12);
+  }
+
+  /** Hull footprint to keep dry (see BoatVisual). Pass undefined to disable. */
+  setHull(hull: HullProfile | undefined): void {
+    const u = this.material.uniforms;
+    if (!hull) {
+      (u.uHullZ.value as THREE.Vector3).z = 0;
+      return;
+    }
+    (u.uHullW.value as Float32Array).set(hull.halfWidth);
+    (u.uHullZ.value as THREE.Vector3).set(hull.z0, hull.dz, 1);
+  }
+
+  /** World -> boat-local matrix, refreshed every frame. */
+  setBoatMatrix(root: THREE.Object3D): void {
+    root.updateMatrixWorld();
+    (this.material.uniforms.uHullInv.value as THREE.Matrix4).copy(root.matrixWorld).invert();
   }
 
   update(time: number, camera: THREE.Vector3): void {

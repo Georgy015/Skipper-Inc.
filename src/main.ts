@@ -114,6 +114,7 @@ const fwd = new THREE.Vector3();
 const right = new THREE.Vector3();
 let last = performance.now();
 let hudTimer = 0;
+let hullSent = false;
 
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -140,6 +141,11 @@ function frame(now: number): void {
   right.set(1, 0, 0).applyQuaternion(boat.quat).setY(0).normalize();
   if (started) wake.update(dt, simTime, boat.pos, fwd, right, Math.abs(boat.forwardSpeed), boat.planing, boat.slam);
   chase.update(dt, simTime, boat, input.look);
+  if (boatVisual.hull && !hullSent) {
+    ocean.setHull(boatVisual.hull);
+    hullSent = true;
+  }
+  ocean.setBoatMatrix(boatMesh);
   const cp = chase.camera.position;
   ocean.update(simTime, cp);
   sky.update(cp, simTime, renderer);
@@ -158,4 +164,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean };

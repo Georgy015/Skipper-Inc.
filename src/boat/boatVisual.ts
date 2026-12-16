@@ -13,8 +13,8 @@ export class BoatVisual {
   private propeller?: THREE.Object3D;
   private propAngle = 0;
   loaded = false;
-  /** Invisible hull-interior volume that keeps sea water from being drawn inside the boat. */
-  mask?: THREE.Mesh;
+  /** Hull footprint used by the ocean shader to cut water out of the boat's interior. */
+  hull?: HullProfile;
 
   constructor(private readonly spec: BoatSpec) {
     // placeholder until the GLB arrives (and fallback if it fails)
@@ -52,8 +52,7 @@ export class BoatVisual {
       this.wheel = model.getObjectByName(this.spec.nodes.wheel) ?? undefined;
       this.outboard = model.getObjectByName(this.spec.nodes.outboard) ?? undefined;
       this.propeller = model.getObjectByName(this.spec.nodes.propeller) ?? undefined;
-      this.mask = buildWaterMask(model, [this.wheel, this.outboard]);
-      if (this.mask) model.add(this.mask);
+      this.hull = buildHullProfile(model, [this.wheel, this.outboard]);
       this.root.remove(this.root.getObjectByName('placeholder')!);
       this.root.add(model);
       this.loaded = true;
@@ -73,84 +72,70 @@ export class BoatVisual {
   }
 }
 
+export const HULL_SAMPLES = 48;
+
+/** Half-width of the hull's open interior along the boat, in the boat's own (game-axis) frame. */
+export interface HullProfile {
+  halfWidth: Float32Array; // HULL_SAMPLES values
+  z0: number; // boat-local z of sample 0
+  dz: number; // spacing between samples
+}
+
 /**
- * Depth-only mask shaped like the open hull's interior, from the floor up to just below the lowest
- * gunwale. Drawn after the boat and before the ocean, it makes the water fail the depth test inside the
- * boat, so waves never paint over the floor or benches while the sea outside stays untouched.
+ * Measures the open hull from the model's vertices. The ocean shader discards every water pixel whose
+ * position falls inside this footprint (at any height), so waves can never paint over the floor and
+ * benches, however rough the sea or low the boat sits. The sea outside the hull is untouched.
  */
-function buildWaterMask(model: THREE.Object3D, skip: (THREE.Object3D | undefined)[]): THREE.Mesh | undefined {
+function buildHullProfile(model: THREE.Object3D, skip: (THREE.Object3D | undefined)[]): HullProfile | undefined {
   const BIN = 0.1;
-  const bins = new Map<number, { w: number; rim: number }>();
+  const bins = new Map<number, number>(); // slice index -> widest |z| of the upper hull
   let xMin = Infinity;
   let xMax = -Infinity;
   const v = new THREE.Vector3();
   model.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const toModel = new THREE.Matrix4();
   model.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     for (let a: THREE.Object3D | null = m; a; a = a.parent) if (skip.includes(a)) return;
     const pos = m.geometry.getAttribute('position');
-    const toModel = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+    toModel.multiplyMatrices(inv, m.matrixWorld);
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(toModel);
-      if (v.y < 0.25) continue; // only the upper hull (gunwale zone)
+      if (v.y < 0.25) continue; // gunwale zone only
       const k = Math.round(v.x / BIN);
-      const b = bins.get(k) ?? { w: 0, rim: -Infinity };
-      const az = Math.abs(v.z);
-      if (az > b.w) b.w = az;
-      bins.set(k, b);
+      bins.set(k, Math.max(bins.get(k) ?? 0, Math.abs(v.z)));
       xMin = Math.min(xMin, v.x);
       xMax = Math.max(xMax, v.x);
     }
   });
   if (bins.size < 8) return undefined;
 
-  // gunwale height per bin: highest vertex close to the side wall
-  model.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    for (let a: THREE.Object3D | null = m; a; a = a.parent) if (skip.includes(a)) return;
-    const pos = m.geometry.getAttribute('position');
-    const toModel = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(toModel);
-      const b = bins.get(Math.round(v.x / BIN));
-      if (b && Math.abs(v.z) > b.w - 0.08 && v.y > b.rim) b.rim = v.y;
-    }
-  });
-
-  // Sparse vertices leave gaps in some slices, so close the outline: each slice takes the widest of
-  // its neighbours (+-0.2 m). Stay within the hull proper (the transom bracket sticks out behind it).
+  // close gaps left by sparse vertices: each slice takes the widest of its neighbours (+-0.2 m)
+  const INSET = 0.05;
   const kLo = Math.ceil(Math.max(xMin, -1.97) / BIN);
   const kHi = Math.floor(Math.min(xMax, 1.97) / BIN);
-  const width = (k: number): number => bins.get(k)?.w ?? 0;
-  const INSET = 0.05;
-  const left: THREE.Vector2[] = [];
-  const right: THREE.Vector2[] = [];
-  let rimMin = Infinity;
-  for (let k = kLo; k <= kHi; k++) {
+  const widthAtModelX = (x: number): number => {
+    const k = Math.round(x / BIN);
+    if (k < kLo || k > kHi) return 0;
     let w = 0;
-    for (let d = -2; d <= 2; d++) w = Math.max(w, width(k + d));
-    w = Math.min(0.8, Math.max(0.05, w - INSET));
-    left.push(new THREE.Vector2(k * BIN, w));
-    right.push(new THREE.Vector2(k * BIN, -w));
-    const rim = bins.get(k)?.rim ?? -Infinity;
-    if (rim > -Infinity && k * BIN > xMin + 0.3 && k * BIN < xMax - 0.3) rimMin = Math.min(rimMin, rim);
+    for (let d = -2; d <= 2; d++) w = Math.max(w, bins.get(k + d) ?? 0);
+    return w > 0 ? Math.min(0.8, Math.max(0.05, w - INSET)) : 0;
+  };
+
+  // resample along the boat's own forward axis (root-local z)
+  const parent = new THREE.Matrix4().copy(model.matrix); // model -> boat root
+  const toModelFromRoot = new THREE.Matrix4().copy(parent).invert();
+  const lo = new THREE.Vector3(kLo * BIN, 0, 0).applyMatrix4(parent).z;
+  const hi = new THREE.Vector3(kHi * BIN, 0, 0).applyMatrix4(parent).z;
+  const z0 = Math.min(lo, hi);
+  const z1 = Math.max(lo, hi);
+  const dz = (z1 - z0) / (HULL_SAMPLES - 1);
+  const halfWidth = new Float32Array(HULL_SAMPLES);
+  for (let i = 0; i < HULL_SAMPLES; i++) {
+    const mx = v.set(0, 0, z0 + i * dz).applyMatrix4(toModelFromRoot).x;
+    halfWidth[i] = widthAtModelX(mx);
   }
-  const bottom = -0.1;
-  const top = Math.max(0.2, (Number.isFinite(rimMin) ? rimMin : 0.4) - 0.03);
-  const outline = [...left, ...right.reverse()];
-  // shape (x, -z) -> after rotateX(-90deg) the extrusion points up and shape y lands on z
-  const shape = new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x, -p.y)));
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: top - bottom, bevelEnabled: false }).rotateX(-Math.PI / 2);
-  geo.translate(0, bottom, 0);
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide }),
-  );
-  mesh.name = 'waterMask';
-  mesh.renderOrder = 1; // after the boat (0), before the ocean (2)
-  mesh.frustumCulled = false;
-  return mesh;
+  return { halfWidth, z0, dz };
 }
