@@ -23,9 +23,21 @@ export class BoatVisual {
   }
 
   async load(): Promise<void> {
-    const url = import.meta.env.BASE_URL + this.spec.model;
+    // Some hosts (e.g. the preview page) cannot serve .glb: the hosted build ships a base64 text copy.
+    const asText = import.meta.env.VITE_MODEL_B64 === '1';
+    const url = import.meta.env.BASE_URL + this.spec.model + (asText ? '.b64.txt' : '');
     try {
-      const gltf = await new GLTFLoader().loadAsync(url);
+      const loader = new GLTFLoader();
+      let gltf;
+      if (asText) {
+        const text = (await (await fetch(url)).text()).trim();
+        const bin = atob(text);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        gltf = await loader.parseAsync(bytes.buffer, '');
+      } else {
+        gltf = await loader.loadAsync(url);
+      }
       const model = gltf.scene;
       model.rotation.y = this.spec.modelYaw;
       // shift so the centre of mass sits at the group origin
