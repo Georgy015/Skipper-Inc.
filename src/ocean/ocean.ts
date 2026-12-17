@@ -51,6 +51,8 @@ uniform float uFog;
 uniform mat4 uHullInv;
 uniform float uHullW[48];
 uniform vec3 uHullZ;     // z0, dz, enabled
+uniform sampler2D uBed;  // R = terrain height (m), G = bed type
+uniform vec4 uBedBox;    // x0, z0, 1/width, 1/height
 varying vec3 vWorld;
 varying vec2 vP0;
 varying float vDist;
@@ -121,6 +123,26 @@ void main() {
   float sss = pow(clamp(dot(V, -L) * 0.5 + 0.5, 0.0, 1.0), 4.0) * crest * uSunK;   // light through thin crests
   body += vec3(0.04, 0.42, 0.36) * sss * 0.55;
 
+  // sea floor: shallow water lets the sand, seagrass and coral show through, tinted turquoise
+  vec2 hb = texture2D(uBed, (vP0 - uBedBox.xy) * uBedBox.zw).rg;
+  float depth = -hb.x;
+  float dpt = max(depth, 0.0);
+  float shallowK = 1.0 - smoothstep(5.0, 22.0, dpt);
+  if (shallowK > 0.002) {
+    vec3 T = exp(-dpt * vec3(0.52, 0.15, 0.10));
+    float vr = anoise(vP0 * 0.35) * 0.5 + anoise(vP0 * 1.7) * 0.5;
+    vec3 sand = vec3(0.80, 0.72, 0.52) * (0.85 + 0.3 * vr);
+    vec3 grass = vec3(0.10, 0.17, 0.07) * (0.8 + 0.5 * vr);
+    vec3 coral = vec3(0.17, 0.14, 0.11) * (0.7 + 0.8 * vr) + vec3(0.09, 0.05, 0.02) * smoothstep(0.55, 0.8, vr);
+    vec3 albedo = mix(sand, grass, smoothstep(0.2, 0.5, hb.y));
+    albedo = mix(albedo, coral, smoothstep(0.6, 0.9, hb.y));
+    float cs = anoise(vP0 * 0.9 + uTime * vec2(0.3, 0.2)) * anoise(vP0 * 1.3 - uTime * vec2(0.2, -0.3));
+    float caus = 0.75 + 2.2 * cs * cs * (1.0 - smoothstep(1.0, 7.0, dpt));
+    vec3 irr = skyAmb * 0.35 + vec3(1.0, 0.95, 0.85) * uSunK * max(L.y, 0.2) * caus;
+    vec3 floorCol = albedo * irr * T;
+    body = mix(body, floorCol + body * (1.0 - T), shallowK);
+  }
+
   // sun glitter: GGX highlight
   vec3 H = normalize(L + V);
   float ndh = max(dot(n, H), 0.0);
@@ -140,6 +162,19 @@ void main() {
   float foamV = (0.86 - jac) * 4.2 + (nz - 0.5) * 0.7 + (nz2 - 0.5) * 0.45;
   float foam = smoothstep(0.30, 0.85, foamV) * (0.55 + 0.45 * nz3) * (1.0 - smoothstep(450.0, 1800.0, vDist));
   vec3 foamCol = vec3(0.86, 0.91, 0.93) * (0.22 + 0.55 * diff + 0.55 * dot(skyAmb, vec3(0.33)));
+  // surf: waves break where the sea floor rises: a thin line on beaches, a white crest on reefs
+  float shore = 1.0 - smoothstep(0.06, 1.0, depth);
+  float reefK = smoothstep(0.55, 0.8, hb.y) * (1.0 - smoothstep(0.2, 1.7, depth));
+  if (shore > 0.002 || reefK > 0.002) {
+    float swell = clamp(ampSum * 1.1, 0.3, 1.0);
+    float band = 0.5 + 0.5 * sin(depth * 4.2 - uTime * 1.5 + (nz - 0.5) * 9.0);
+    band = smoothstep(0.55, 0.95, band);
+    float lace = smoothstep(0.3, 0.62, nz2 + 0.25 * nz3);
+    float surf = shore * (0.08 + 0.92 * band) * lace * swell;
+    surf += reefK * (0.45 + 0.55 * band) * (0.35 + 0.65 * lace) * (0.5 + 0.5 * swell);
+    surf += (1.0 - smoothstep(-0.3, 0.3, depth)) * (0.55 + 0.45 * nz3);
+    foam = max(foam, surf * (1.0 - smoothstep(900.0, 3000.0, vDist)));
+  }
   col = mix(col, foamCol, clamp(foam, 0.0, 0.92));
 
   // aerial perspective: fade into the real sky colour at the horizon
@@ -185,6 +220,8 @@ export class Ocean {
         uHullInv: { value: new THREE.Matrix4() },
         uHullW: { value: new Float32Array(48) },
         uHullZ: { value: new THREE.Vector3(0, 1, 0) },
+        uBed: { value: null as THREE.Texture | null },
+        uBedBox: { value: new THREE.Vector4(0, 0, 1, 1) },
       },
     });
 
@@ -199,6 +236,13 @@ export class Ocean {
     this.far.frustumCulled = false;
     this.group.add(this.near, this.far);
     this.syncWaves();
+  }
+
+  /** Sea-floor height map (see game/terrain.ts): drives shallow-water colour and surf. */
+  setBed(tex: THREE.Texture, x0: number, z0: number, x1: number, z1: number): void {
+    const u = this.material.uniforms;
+    u.uBed.value = tex;
+    (u.uBedBox.value as THREE.Vector4).set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
   }
 
   /** Copy the current wave set into the shader (call when sea-state sliders change). */

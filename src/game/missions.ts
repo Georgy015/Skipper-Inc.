@@ -9,19 +9,17 @@ export interface Place {
   name: string;
   /** Mooring / drop-off point on the water. */
   dock: { x: number; z: number };
-  /** Land (optional): circular island the place sits on. */
-  island?: { x: number; z: number; r: number; h: number; port?: boolean };
 }
 
 export const PLACES: Record<string, Place> = {
-  georgetown: { id: 'georgetown', name: 'Georgetown', dock: { x: 0, z: 0 }, island: { x: -78, z: -4, r: 46, h: 7, port: true } },
+  georgetown: { id: 'georgetown', name: 'Georgetown', dock: { x: 0, z: 0 } },
   reef: { id: 'reef', name: 'Reef Shoal', dock: { x: 190, z: -430 } },
-  palm: { id: 'palm', name: 'Palm Cay', dock: { x: -470, z: -690 }, island: { x: -535, z: -705, r: 52, h: 6, port: true } },
-  coral: { id: 'coral', name: 'Coral Gardens', dock: { x: 760, z: -330 } },
-  pelican: { id: 'pelican', name: 'Pelican Rock', dock: { x: -285, z: 560 }, island: { x: -318, z: 585, r: 26, h: 8 } },
-  cutlass: { id: 'cutlass', name: 'Cutlass Bay', dock: { x: 880, z: 640 }, island: { x: 945, z: 668, r: 48, h: 7, port: true } },
+  palm: { id: 'palm', name: 'Palm Cay', dock: { x: -470, z: -690 } },
+  coral: { id: 'coral', name: 'Coral Gardens', dock: { x: 690, z: -335 } },
+  pelican: { id: 'pelican', name: 'Pelican Rock', dock: { x: -285, z: 560 } },
+  cutlass: { id: 'cutlass', name: 'Cutlass Bay', dock: { x: 880, z: 640 } },
   rig: { id: 'rig', name: 'Anchor Rig', dock: { x: 1180, z: -900 } },
-  sunset: { id: 'sunset', name: 'Sunset Cay', dock: { x: -1260, z: 300 }, island: { x: -1325, z: 320, r: 56, h: 7, port: true } },
+  sunset: { id: 'sunset', name: 'Sunset Cay', dock: { x: -1260, z: 300 } },
 };
 
 export type CargoKind = 'passengers' | 'divers' | 'cargo';

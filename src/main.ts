@@ -14,6 +14,8 @@ import { ChaseCamera } from './camera';
 import { Wake } from './fx/wake';
 import { Game } from './game/game';
 import { World } from './game/world';
+import { setLandSky } from './game/landMaterial';
+import { BED_BOX } from './game/terrain';
 import { Input } from './input';
 import { Ocean } from './ocean/ocean';
 import { updateWaves } from './ocean/waves';
@@ -33,17 +35,25 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = P.exposure;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const sky = new Sky();
 const ocean = new Ocean();
 const world = new World();
+ocean.setBed(world.bedTexture, BED_BOX.x0, BED_BOX.z0, BED_BOX.x1, BED_BOX.z1);
 scene.add(sky.group, ocean.group, world.group);
 
 const sunDir = new THREE.Vector3(...SUN_DIR).normalize();
 const sun = new THREE.DirectionalLight(0xfff0d0, 3.4);
 sun.position.copy(sunDir).multiplyScalar(100);
-scene.add(sun);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 500 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.35;
+scene.add(sun, sun.target);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envTarget: THREE.WebGLRenderTarget | null = null;
 
@@ -51,7 +61,10 @@ const boat = new BoatPhysics();
 const boatVisual = new BoatVisual(SKIPPER_13);
 const boatMesh = boatVisual.root;
 scene.add(boatMesh);
-void boatVisual.load();
+void boatVisual.load().then(() => boatMesh.traverse((o) => {
+  const m = o as THREE.Mesh;
+  if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; }
+}));
 const wake = new Wake({ halfLength: 2.0, halfBeam: 0.7, sternZ: 2.05 });
 scene.add(wake.points);
 
@@ -87,6 +100,7 @@ const onSea = () => {
   ocean.setSky(sky.cube.texture, sky.sunK, sky.over, P.windSpeed);
   sun.intensity = 3.4 * sky.sunK;
   wake.setLight(sky.sunK, sky.over);
+  setLandSky(sky.sunK, sky.over);
   envTarget?.dispose();
   envTarget = pmrem.fromCubemap(sky.cube.texture);
   scene.environment = envTarget.texture;
@@ -145,17 +159,20 @@ function frame(now: number): void {
     if (!game.engineOk) boat.throttle = 0;
     boat.control(dt, game.engineOk ? input.throttleDir : 0, input.steerTarget);
     boat.step(dt, simTime);
-    const bump = world.collide(boat.pos, boat.vel);
-    if (bump > 0) game.impact(bump);
+    const heading = fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
+    const contact = world.collide(boat.pos, boat.vel, heading, dt);
+    if (contact.impact > 0) game.impact(contact.impact);
+    game.scrape(contact.scrape, Math.hypot(boat.vel.x, boat.vel.z), dt);
     game.update(dt, { x: boat.pos.x, z: boat.pos.z, speed: Math.hypot(boat.vel.x, boat.vel.z), throttle: boat.throttle, slam: boat.slam, comfort: boat.comfort });
     ui.arrowDeg = (((game.bearing - boat.heading) * 180) / Math.PI);
     world.showMarker(game.phase === 'sailing' || game.phase === 'free' ? game.target : undefined);
     world.update(simTime, boat.pos.x, boat.pos.z);
-    world.bobFloaters(simTime);
     input.relaxLook(dt);
   }
 
   // visuals
+  sun.target.position.copy(boat.pos);
+  sun.position.copy(boat.pos).addScaledVector(sunDir, 200);
   boatMesh.position.copy(boat.pos);
   boatMesh.quaternion.copy(boat.quat);
   boatVisual.update(dt, boat.steer, boat.rpm, boat.throttle);

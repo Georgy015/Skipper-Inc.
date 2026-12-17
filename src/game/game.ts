@@ -182,6 +182,20 @@ export class Game {
     }
   }
 
+  private scrapeToast = 0;
+  /** The keel is dragging over a shallow bank (k 0..1). */
+  scrape(k: number, speed: number, dt: number): void {
+    if (k <= 0.02 || speed < 0.3) return;
+    this.scrapeToast -= dt;
+    if (this.scrapeToast <= 0 && k > 0.15) {
+      this.scrapeToast = 6;
+      this.hooks.toast('Shallow water! Watch your depth.', 'bad');
+    }
+    if (this.mission && this.phase === 'sailing') {
+      this.condition = Math.max(0, this.condition - this.mission.fragility * 1.1 * k * Math.min(speed, 4) * dt);
+    }
+  }
+
   update(dt: number, b: BoatState): void {
     const t = this.target.dock;
     this.distance = distanceBetween(b, t);
