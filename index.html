@@ -34,15 +34,61 @@
   #start { position:fixed; inset:0; background:#00cde9 url(./cover.webp) center/cover no-repeat; display:flex; align-items:flex-end; justify-content:center; padding-bottom:6vh; cursor:pointer; z-index:10; }
   #start span { font-size:clamp(18px,3vw,30px); padding:10px 28px; }
   #start.hide { display:none; }
+
+  /* ---- game UI ---- */
+  #stats { right:16px; top:52px; width:230px; display:flex; flex-direction:column; gap:7px; }
+  #stats .money { font-family:'Lilita One',sans-serif; font-size:30px; line-height:1; display:flex; justify-content:space-between; align-items:baseline; }
+  #stats .rank { font-weight:800; font-size:12px; letter-spacing:.05em; text-transform:uppercase; opacity:.8; }
+  .bar { position:relative; }
+  .bar.rep > i { background:linear-gradient(90deg,var(--orange),var(--sun)); }
+  .bar .tick { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--navy); opacity:.55; }
+  .bar.fuel > i { background:#2bb673; }
+  .bar.fuel.low > i { background:#d62828; }
+  .sub { font-size:11px; font-weight:700; opacity:.75; }
+  #objective { left:50%; top:62px; transform:translateX(-50%); width:330px; display:none; flex-direction:column; gap:6px; text-align:center; }
+  #objective.show { display:flex; }
+  #objective .ttl { font-weight:800; font-size:15px; }
+  #objective .dist { font-family:'Lilita One',sans-serif; font-size:26px; line-height:1; display:flex; align-items:center; justify-content:center; gap:10px; }
+  #arrow { width:30px; height:30px; transition:transform .1s linear; }
+  #objective .bar > i.warn { background:#d62828; }
+  #marker { position:fixed; transform:translate(-50%,-100%); pointer-events:none; text-align:center; font-weight:800; font-size:13px; display:none; }
+  #marker .tag { display:inline-block; background:var(--navy); color:#fff; border-radius:10px; padding:3px 10px; box-shadow:0 3px 0 var(--orange); white-space:nowrap; }
+  #marker .tag b { color:var(--sun); }
+  #toasts { position:fixed; left:50%; top:210px; transform:translateX(-50%); display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; z-index:5; }
+  .toast { background:var(--navy); color:#fff; border-radius:12px; padding:8px 16px; font-weight:800; font-size:15px; box-shadow:0 4px 0 var(--orange); animation:toastin .25s ease-out, toastout .5s ease-in 4s forwards; }
+  .toast.good { background:#1b8f55; } .toast.bad { background:#c0262d; }
+  @keyframes toastin { from { opacity:0; transform:translateY(-10px); } }
+  @keyframes toastout { to { opacity:0; transform:translateY(-8px); } }
+  .modal { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(8,30,70,.45); z-index:6; padding:16px; }
+  .modal.show { display:flex; }
+  .card { background:#fff; border:4px solid var(--navy); border-radius:20px; box-shadow:0 6px 0 var(--orange); padding:18px 22px; max-width:760px; width:100%; max-height:92vh; overflow:auto; }
+  .card h1 { font-family:'Lilita One',sans-serif; font-size:32px; margin:0 0 2px; color:var(--navy); font-weight:400; }
+  .card h2 { font-size:15px; margin:0 0 10px; opacity:.8; font-weight:800; }
+  .jobs { display:grid; gap:9px; margin-top:10px; }
+  .job { display:grid; grid-template-columns:1fr auto; gap:2px 14px; border:3px solid var(--navy); border-radius:14px; padding:9px 12px; background:#f4fbfd; cursor:pointer; text-align:left; font:inherit; color:inherit; }
+  .job:hover:not(.locked) { background:#fff3e0; transform:translateY(-1px); }
+  .job.locked { opacity:.5; cursor:not-allowed; background:#e8edf0; }
+  .job .jt { font-weight:800; font-size:16px; } .job .jd { font-size:13px; font-weight:600; grid-column:1; opacity:.85; }
+  .job .jp { grid-row:1 / span 2; grid-column:2; text-align:right; font-family:'Lilita One',sans-serif; font-size:24px; color:#1b8f55; align-self:center; }
+  .job .jp small { display:block; font-family:Nunito,sans-serif; font-weight:800; font-size:12px; color:var(--navy); }
+  .job .jm { font-size:12px; font-weight:800; color:var(--orange); grid-column:1; }
+  .btn { font-family:'Lilita One',sans-serif; font-size:18px; color:#fff; background:var(--orange); border:3px solid var(--navy); border-radius:12px; padding:6px 18px; box-shadow:0 3px 0 var(--navy); cursor:pointer; }
+  .btn:hover { filter:brightness(1.08); } .btn.alt { background:var(--navy); } .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .rowflex { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:12px; }
+  .rlines { margin:10px 0 4px; padding:0; list-style:none; font-weight:800; font-size:16px; display:grid; gap:4px; }
+  .rlines li::before { content:'\2022'; color:var(--orange); margin-right:8px; }
+  .big { font-family:'Lilita One',sans-serif; font-size:44px; }
+  .big.pos { color:#1b8f55; } .big.neg { color:#c0262d; }
+  .linkbtn { background:none; border:0; color:var(--navy); opacity:.6; font:inherit; font-size:12px; font-weight:700; text-decoration:underline; cursor:pointer; }
   .hidden-gui { display:none !important; }
   .lil-gui.autoPlace { top:10px !important; right:10px !important; max-height:calc(100vh - 20px); overflow:auto; }
-  @media (max-width:760px) { #help { display:none; } #side { width:150px; } }
+  @media (max-width:760px) { #help { display:none; } #side { width:150px; } #stats { width:170px; } }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 
-<div id="brand" class="hud title">Skipper Inc.<small>boat-feel prototype<br><span id="build"></span></small></div>
+<div id="brand" class="hud title">Skipper Inc.<small>Chapter 1: Georgetown<br><span id="build"></span></small></div>
 <div id="compass" class="hud panel"><span id="hdg">000°</span></div>
 
 <div id="speedo" class="hud panel">
@@ -63,9 +109,27 @@
   <div class="row"><span>Mode</span><span id="mode">—</span></div>
 </div>
 
+<div id="stats" class="hud panel">
+  <div class="money"><span id="money">$0</span><span class="rank" id="rank">Deckhand</span></div>
+  <div><div class="row"><span>Reputation</span><span id="repv">0</span></div><div class="bar rep" id="repbar"><i id="repfill"></i></div><div class="sub" id="nextunlock"></div></div>
+  <div><div class="row"><span>Fuel</span><span id="fuelv">0 L</span></div><div class="bar fuel" id="fuelbar"><i id="fuelfill"></i></div></div>
+</div>
+
+<div id="objective" class="hud panel">
+  <div class="ttl" id="objttl"></div>
+  <div class="dist"><svg id="arrow" viewBox="-20 -20 40 40"><path d="M0 -16 L12 12 L0 6 L-12 12 Z" fill="#ff6b2c" stroke="#0b2a6b" stroke-width="3" stroke-linejoin="round"/></svg><span id="objdist">0 m</span></div>
+  <div><div class="row"><span id="condlbl">Condition</span><span id="condv">100%</span></div><div class="bar"><i id="condfill"></i></div></div>
+  <div id="unloadrow" style="display:none"><div class="row"><span id="unloadlbl">Unloading...</span></div><div class="bar"><i id="unloadfill" style="background:#2bb673;width:0"></i></div></div>
+  <div class="sub" id="objhint"></div>
+</div>
+<div id="marker"><span class="tag" id="markertag"></span></div>
+<div id="toasts"></div>
+<div id="board" class="modal"><div class="card" id="boardcard"></div></div>
+<div id="resultm" class="modal"><div class="card" id="resultcard"></div></div>
+
 <div id="help" class="hud panel">
   <kbd>W</kbd> hold to speed up, release to ease off &nbsp; <kbd>S</kbd> slow / reverse<br>
-  <kbd>A</kbd>/<kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> idle &nbsp; <kbd>R</kbd> reset<br>
+  <kbd>A</kbd>/<kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> idle &nbsp; <kbd>T</kbd> tow ($60)<br>
   Drag to look around &nbsp; <kbd>M</kbd> mute &nbsp; <kbd>H</kbd> tuning panel
 </div>
 

@@ -1,0 +1,263 @@
+import {
+  FUEL_PRICE, MISSIONS, PLACES, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance,
+  payoutFor, type Mission, type Payout, type Place,
+} from './missions';
+import { freshSave, loadSave, wipeSave, writeSave, type SaveData } from './save';
+
+export type Phase = 'dock' | 'free' | 'sailing' | 'result';
+
+export interface Result {
+  ok: boolean;
+  title: string;
+  lines: string[];
+  pay: number;
+  rep: number;
+  payout?: Payout;
+  towed: boolean;
+}
+
+/** What the game needs to know about the boat each frame. */
+export interface BoatState {
+  x: number;
+  z: number;
+  speed: number; // m/s, absolute
+  throttle: number; // lever -0.5..1
+  slam: number; // 0..1
+  comfort: number; // 0..100
+}
+
+export interface GameHooks {
+  toast: (msg: string, kind?: 'info' | 'good' | 'bad') => void;
+  /** Put the boat back at Georgetown. */
+  teleportHome: () => void;
+  changed: () => void; // phase / panel data changed -> rebuild overlays
+}
+
+export const DOCK_RADIUS = 16; // m, around a mooring point
+export const DOCK_MAX_SPEED = 1.7; // m/s (~3.3 kn) to count as "stopped"
+const BOARD_LEAVE = 45; // m from Georgetown before the board closes
+
+export class Game {
+  save: SaveData;
+  phase: Phase = 'dock';
+  mission?: Mission;
+  condition = 100;
+  elapsed = 0;
+  unload = 0; // seconds spent stopped at the drop-off
+  result?: Result;
+  dead = false; // out of fuel
+  private deadTimer = 0;
+  private lowFuelWarned = false;
+  private lastTrack = 0;
+  /** Where the on-screen marker points. */
+  target: Place = PLACES.georgetown;
+  distance = 0;
+  bearing = 0; // radians, world heading from the boat to the target (0 = north)
+  inZone = false;
+
+  constructor(readonly tank: number, private readonly hooks: GameHooks) {
+    this.save = loadSave(tank);
+  }
+
+  get fuel(): number {
+    return this.save.fuel;
+  }
+  get money(): number {
+    return this.save.money;
+  }
+  get rep(): number {
+    return this.save.rep;
+  }
+  get engineOk(): boolean {
+    return this.save.fuel > 0;
+  }
+
+  isUnlocked(m: Mission): boolean {
+    return this.save.rep >= m.repRequired;
+  }
+
+  /** Litres a round trip needs at a sensible cruise (about 75 % lever), rounded up. */
+  fuelEstimate(m: Mission): number {
+    const secs = (missionDistance(m) * 2) / 5.0;
+    return Math.ceil((fuelRateLPerMin(0.75) * secs) / 60);
+  }
+
+  refuelCost(): number {
+    return Math.ceil((this.tank - this.save.fuel) * FUEL_PRICE);
+  }
+
+  refuel(): void {
+    if (this.phase !== 'dock') return;
+    const litres = this.tank - this.save.fuel;
+    if (litres <= 0.05) return;
+    const affordable = Math.min(litres, this.save.money / FUEL_PRICE);
+    if (affordable < 0.05) {
+      this.hooks.toast('Not enough money for fuel', 'bad');
+      return;
+    }
+    this.save.fuel += affordable;
+    this.save.money -= affordable * FUEL_PRICE;
+    this.dead = false;
+    this.hooks.toast(`Refuelled ${affordable.toFixed(1)} L`, 'good');
+    this.persist();
+    this.hooks.changed();
+  }
+
+  accept(id: string): void {
+    const m = MISSIONS.find((x) => x.id === id);
+    if (!m || this.phase !== 'dock' || !this.isUnlocked(m)) return;
+    this.mission = m;
+    this.condition = 100;
+    this.elapsed = 0;
+    this.unload = 0;
+    this.target = PLACES[m.to];
+    this.phase = 'sailing';
+    this.hooks.toast(`Loaded: ${m.load}. Head for ${this.target.name}.`, 'info');
+    this.hooks.changed();
+  }
+
+  /** Leave the board without taking a job. */
+  castOff(): void {
+    if (this.phase === 'dock') {
+      this.phase = 'free';
+      this.hooks.changed();
+    }
+  }
+
+  continueFromResult(): void {
+    if (this.phase !== 'result') return;
+    const towed = this.result?.towed;
+    this.result = undefined;
+    this.mission = undefined;
+    this.target = PLACES.georgetown;
+    if (towed) {
+      this.hooks.teleportHome();
+      this.phase = 'dock';
+    } else {
+      this.phase = 'free';
+    }
+    this.hooks.changed();
+  }
+
+  /** Call the tow boat: costs money and ends the current job. */
+  callTow(auto = false): void {
+    if (this.phase === 'result' || (this.phase === 'dock' && !auto)) return;
+    const fee = Math.min(TOW_FEE, Math.round(this.save.money));
+    this.save.money -= fee;
+    let rep = 0;
+    const lines = [auto ? 'The engine died. A tow boat hauled you back to Georgetown.' : 'You called the tow boat back to Georgetown.', `Tow fee: $${fee}`];
+    if (this.mission) {
+      rep = TOW_REP;
+      lines.push(`Job abandoned: ${this.mission.title}`, `Reputation ${TOW_REP}`);
+    }
+    this.save.rep = Math.max(0, this.save.rep + rep);
+    // the tow crew tops the tank up a little so you can move again
+    this.save.fuel = Math.max(this.save.fuel, Math.min(this.tank, 4));
+    this.dead = false;
+    this.persist();
+    this.result = { ok: false, title: auto ? 'Out of fuel!' : 'Towed home', lines, pay: -fee, rep, towed: true };
+    this.phase = 'result';
+    this.hooks.changed();
+  }
+
+  resetProgress(): void {
+    wipeSave();
+    this.save = freshSave(this.tank);
+    this.mission = undefined;
+    this.result = undefined;
+    this.target = PLACES.georgetown;
+    this.hooks.teleportHome();
+    this.phase = 'dock';
+    this.dead = false;
+    this.hooks.changed();
+  }
+
+  /** The boat hit land at `speed` m/s. */
+  impact(speed: number): void {
+    if (speed < 1.2) return;
+    if (this.mission && this.phase === 'sailing') {
+      const dmg = this.mission.fragility * speed * 4;
+      this.condition = Math.max(0, this.condition - dmg);
+      this.hooks.toast('Ouch! You ran aground. ' + this.mission.load + ' shaken up', 'bad');
+    }
+  }
+
+  update(dt: number, b: BoatState): void {
+    const t = this.target.dock;
+    this.distance = distanceBetween(b, t);
+    this.bearing = Math.atan2(t.x - b.x, -(t.z - b.z));
+    const home = distanceBetween(b, PLACES.georgetown.dock);
+    this.inZone = this.distance < DOCK_RADIUS;
+
+    // fuel
+    if (this.phase !== 'result' && this.save.fuel > 0) {
+      this.save.fuel = Math.max(0, this.save.fuel - (fuelRateLPerMin(b.throttle) * dt) / 60);
+      if (!this.lowFuelWarned && this.save.fuel < this.tank * 0.2 && this.save.fuel > 0) {
+        this.lowFuelWarned = true;
+        this.hooks.toast('Low fuel! Keep an eye on the gauge.', 'bad');
+      }
+      if (this.save.fuel > this.tank * 0.3) this.lowFuelWarned = false;
+      if (this.save.fuel <= 0) {
+        this.dead = true;
+        this.deadTimer = 0;
+        this.hooks.toast('Out of fuel. Engine dead!', 'bad');
+        this.hooks.changed();
+      }
+    }
+    if (this.dead && this.phase !== 'result') {
+      this.deadTimer += dt;
+      if (this.deadTimer > 5 && this.phase !== 'dock') this.callTow(true);
+    }
+
+    if (this.phase === 'sailing' && this.mission) {
+      const m = this.mission;
+      this.elapsed += dt;
+      this.condition = Math.max(0, this.condition - damageStep(dt, m.fragility, b.slam, b.comfort) - (m.decayPerSec ?? 0) * dt);
+      if (this.inZone && b.speed < DOCK_MAX_SPEED) this.unload += dt;
+      else this.unload = Math.max(0, this.unload - dt * 2);
+      if (this.unload >= m.unloadSec) this.complete(m);
+    } else if (this.phase === 'free' && home < DOCK_RADIUS && b.speed < DOCK_MAX_SPEED) {
+      this.phase = 'dock';
+      this.hooks.changed();
+    } else if (this.phase === 'dock' && home > BOARD_LEAVE) {
+      this.phase = 'free';
+      this.hooks.changed();
+    }
+
+    // periodic save of fuel while sailing
+    this.lastTrack += dt;
+    if (this.lastTrack > 5) {
+      this.lastTrack = 0;
+      this.persist();
+    }
+  }
+
+  private complete(m: Mission): void {
+    const p = payoutFor(m, this.condition, this.elapsed);
+    const total = p.pay + p.bonus;
+    this.save.money += total;
+    this.save.rep = Math.max(0, Math.min(100, this.save.rep + p.rep));
+    this.save.done[m.id] = (this.save.done[m.id] ?? 0) + 1;
+    this.save.best[m.id] = Math.max(this.save.best[m.id] ?? 0, total);
+    const lines = [
+      `${m.load} delivered to ${PLACES[m.to].name}`,
+      `${m.conditionLabel}: ${p.conditionPct}%`,
+      `Fare: $${p.pay}`,
+    ];
+    if (p.bonus) lines.push(`Speed bonus: $${p.bonus}`);
+    lines.push(p.rep >= 0 ? `Reputation +${p.rep}` : `Reputation ${p.rep} (careless handling)`);
+    this.persist();
+    this.result = {
+      ok: p.conditionPct >= 25,
+      title: p.conditionPct >= 80 ? 'Perfect delivery!' : p.conditionPct >= 50 ? 'Delivered' : p.conditionPct >= 25 ? 'Delivered, but damaged' : 'Delivered... barely',
+      lines, pay: total, rep: p.rep, payout: p, towed: false,
+    };
+    this.phase = 'result';
+    this.target = PLACES.georgetown;
+    this.hooks.changed();
+  }
+
+  persist(): void {
+    writeSave(this.save);
+  }
+}

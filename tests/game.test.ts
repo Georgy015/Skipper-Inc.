@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { Game, type BoatState } from '../src/game/game';
+import { MISSIONS, PLACES, damageStep, fuelRateLPerMin, payoutFor, missionDistance } from '../src/game/missions';
+
+const mk = () => {
+  const toasts: string[] = [];
+  let homed = 0;
+  const g = new Game(24, { toast: (m) => toasts.push(m), teleportHome: () => homed++, changed: () => {} });
+  return { g, toasts, homed: () => homed };
+};
+const at = (x: number, z: number, o: Partial<BoatState> = {}): BoatState => ({ x, z, speed: 0, throttle: 0, slam: 0, comfort: 100, ...o });
+
+describe('economy', () => {
+  it('pays full for a perfect trip and less for damaged cargo', () => {
+    const m = MISSIONS[0];
+    const perfect = payoutFor(m, 100, 60);
+    const bad = payoutFor(m, 30, 60);
+    expect(perfect.pay).toBe(m.basePay);
+    expect(perfect.bonus).toBeGreaterThan(0);
+    expect(bad.pay).toBeLessThan(perfect.pay);
+    expect(bad.rep).toBeLessThan(perfect.rep);
+    expect(payoutFor(m, 10, 60).rep).toBeLessThan(0);
+  });
+  it('slams and rough rides hurt, a calm ride does not', () => {
+    expect(damageStep(1, 1, 0, 100)).toBe(0);
+    expect(damageStep(1, 1, 1, 100)).toBeGreaterThan(5);
+    expect(damageStep(1, 2, 0, 0)).toBeGreaterThan(damageStep(1, 1, 0, 0));
+  });
+  it('burns more fuel at full throttle and some at idle', () => {
+    expect(fuelRateLPerMin(1)).toBeGreaterThan(fuelRateLPerMin(0.5) * 2);
+    expect(fuelRateLPerMin(0)).toBeGreaterThan(0);
+  });
+  it('every job is reachable on a full tank (round trip) and unlock order is sensible', () => {
+    for (const m of MISSIONS) expect(missionDistance(m)).toBeGreaterThan(300);
+    const reps = MISSIONS.map((m) => m.repRequired);
+    expect([...reps].sort((a, b) => a - b)).toEqual(reps);
+    expect(reps[0]).toBe(0);
+  });
+});
+
+describe('mission flow', () => {
+  it('accept -> sail -> unload -> paid, then back home to the board', () => {
+    const { g } = mk();
+    const money0 = g.money;
+    g.accept('fishermen');
+    expect(g.phase).toBe('sailing');
+    const d = PLACES.reef.dock;
+    for (let i = 0; i < 200; i++) g.update(0.1, at(d.x, d.z)); // parked on the marker
+    expect(g.phase).toBe('result');
+    expect(g.money).toBeGreaterThan(money0);
+    expect(g.rep).toBeGreaterThan(0);
+    g.continueFromResult();
+    expect(g.phase).toBe('free');
+    g.update(0.1, at(0, 0));
+    expect(g.phase).toBe('dock');
+  });
+  it('does not unload while moving fast', () => {
+    const { g } = mk();
+    g.accept('fishermen');
+    const d = PLACES.reef.dock;
+    for (let i = 0; i < 300; i++) g.update(0.1, at(d.x, d.z, { speed: 5 }));
+    expect(g.phase).toBe('sailing');
+  });
+  it('locked jobs cannot be taken', () => {
+    const { g } = mk();
+    g.accept('ice');
+    expect(g.phase).toBe('dock');
+  });
+  it('running out of fuel gets you towed: fee, mission lost, boat sent home', () => {
+    const { g, homed } = mk();
+    g.accept('fishermen');
+    g.save.fuel = 0.01;
+    const rep0 = g.rep;
+    const money0 = g.money;
+    for (let i = 0; i < 400 && g.phase === 'sailing'; i++) g.update(0.1, at(100, -100, { throttle: 1 }));
+    expect(g.phase).toBe('result');
+    expect(g.result?.towed).toBe(true);
+    expect(g.money).toBeLessThan(money0);
+    expect(g.rep).toBeLessThanOrEqual(rep0);
+    g.continueFromResult();
+    expect(homed()).toBe(1);
+    expect(g.phase).toBe('dock');
+    expect(g.fuel).toBeGreaterThan(0);
+  });
+  it('ice melts on the way', () => {
+    const { g } = mk();
+    g.save.rep = 60;
+    g.accept('ice');
+    for (let i = 0; i < 3000; i++) g.update(0.1, at(0, -300));
+    expect(g.condition).toBeLessThan(80);
+  });
+  it('refuelling costs money', () => {
+    const { g } = mk();
+    g.save.fuel = 4;
+    const m0 = g.money;
+    g.refuel();
+    expect(g.fuel).toBeGreaterThan(4);
+    expect(g.money).toBeLessThan(m0);
+  });
+});

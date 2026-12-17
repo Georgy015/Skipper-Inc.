@@ -59,3 +59,11 @@ The **Boat feel tuning** panel (top right) edits every physics number live: sea 
   capacity fields are placeholders.
 - Keyboard only (touch / gamepad planned), no collisions, no land, no missions, no save.
 - Tuned by numbers and a software-rendered browser: **performance on real GPUs / phones is not yet measured.**
+
+## Chapter 1: Georgetown (mission loop)
+
+- Seven jobs from easy to hard (fishermen, friends, divers, fishing gear, rum, oil tanks, ice), unlocked by reputation.
+- Take a job on the Georgetown harbour board, follow the arrow and beacon, slow down inside the buoys to unload.
+- Fuel burns with the throttle; running dry means a tow ($60, job lost, reputation penalty).
+- Slams and rough rides damage the load; pay and reputation scale with its condition.
+- Progress (money, reputation, fuel) is saved in the browser. Game rules live in `src/game/missions.ts`.

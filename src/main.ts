@@ -12,6 +12,8 @@ import { SKIPPER_13 } from './data/boats';
 import { BoatPhysics } from './boat/physics';
 import { ChaseCamera } from './camera';
 import { Wake } from './fx/wake';
+import { Game } from './game/game';
+import { World } from './game/world';
 import { Input } from './input';
 import { Ocean } from './ocean/ocean';
 import { updateWaves } from './ocean/waves';
@@ -19,6 +21,7 @@ import { SUN_DIR } from './palette';
 import { P } from './params';
 import { Sky } from './sky';
 import { createDebug } from './ui/debug';
+import { GameUi } from './ui/gameUi';
 import { Hud } from './ui/hud';
 
 const buildEl = document.getElementById('build');
@@ -34,7 +37,8 @@ renderer.toneMappingExposure = P.exposure;
 const scene = new THREE.Scene();
 const sky = new Sky();
 const ocean = new Ocean();
-scene.add(sky.group, ocean.group);
+const world = new World();
+scene.add(sky.group, ocean.group, world.group);
 
 const sunDir = new THREE.Vector3(...SUN_DIR).normalize();
 const sun = new THREE.DirectionalLight(0xfff0d0, 3.4);
@@ -64,6 +68,13 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), P.
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const hud = new Hud();
+let ui: GameUi;
+const game = new Game(SKIPPER_13.fuelTankL, {
+  toast: (m, k) => ui?.toast(m, k),
+  teleportHome: () => resetBoat(),
+  changed: () => ui?.rebuild(),
+});
+ui = new GameUi(game);
 const audio = new EngineAudio();
 
 let simTime = 0;
@@ -124,13 +135,23 @@ function frame(now: number): void {
     simTime += dt * P.waveSpeed;
 
     for (const code of input.takePressed()) {
-      if (code === 'KeyR') resetBoat();
+      if (code === 'KeyR') { if (game.phase !== 'sailing' && game.phase !== 'result') resetBoat(); }
+      else if (code === 'KeyT') game.callTow();
       else if (code === 'Space' || code === 'KeyX') boat.throttle = 0;
       else if (code === 'KeyM') audio.toggleMute();
       else if (code === 'KeyH') document.querySelector('.lil-gui.autoPlace')?.classList.toggle('hidden-gui');
     }
-    boat.control(dt, input.throttleDir, input.steerTarget);
+    // no fuel, no thrust: the lever drops to idle and the engine stays dead
+    if (!game.engineOk) boat.throttle = 0;
+    boat.control(dt, game.engineOk ? input.throttleDir : 0, input.steerTarget);
     boat.step(dt, simTime);
+    const bump = world.collide(boat.pos, boat.vel);
+    if (bump > 0) game.impact(bump);
+    game.update(dt, { x: boat.pos.x, z: boat.pos.z, speed: Math.hypot(boat.vel.x, boat.vel.z), throttle: boat.throttle, slam: boat.slam, comfort: boat.comfort });
+    ui.arrowDeg = (((game.bearing - boat.heading) * 180) / Math.PI);
+    world.showMarker(game.phase === 'sailing' || game.phase === 'free' ? game.target : undefined);
+    world.update(simTime, boat.pos.x, boat.pos.z);
+    world.bobFloaters(simTime);
     input.relaxLook(dt);
   }
 
@@ -160,6 +181,7 @@ function frame(now: number): void {
     hudTimer = 0;
     // significant wave height estimate: crest-to-trough of the main swell plus its harmonics
     hud.update(boat, P.waveScale * 2.2);
+    ui.update(chase.camera, Math.hypot(boat.vel.x, boat.vel.z));
   }
 
   composer.render();
@@ -168,4 +190,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean, chase };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean, chase, game, world };

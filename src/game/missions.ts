@@ -1,0 +1,130 @@
+/**
+ * Mission catalogue and economy rules. Pure data and maths (no rendering), so it can be unit-tested
+ * and later balanced or loaded from JSON without touching the game loop.
+ *
+ * World coordinates are metres. +X east, -Z north (heading 0 = north).
+ */
+export interface Place {
+  id: string;
+  name: string;
+  /** Mooring / drop-off point on the water. */
+  dock: { x: number; z: number };
+  /** Land (optional): circular island the place sits on. */
+  island?: { x: number; z: number; r: number; h: number; port?: boolean };
+}
+
+export const PLACES: Record<string, Place> = {
+  georgetown: { id: 'georgetown', name: 'Georgetown', dock: { x: 0, z: 0 }, island: { x: -78, z: -4, r: 46, h: 7, port: true } },
+  reef: { id: 'reef', name: 'Reef Shoal', dock: { x: 190, z: -430 } },
+  palm: { id: 'palm', name: 'Palm Cay', dock: { x: -470, z: -690 }, island: { x: -535, z: -705, r: 52, h: 6, port: true } },
+  coral: { id: 'coral', name: 'Coral Gardens', dock: { x: 760, z: -330 } },
+  pelican: { id: 'pelican', name: 'Pelican Rock', dock: { x: -285, z: 560 }, island: { x: -318, z: 585, r: 26, h: 8 } },
+  cutlass: { id: 'cutlass', name: 'Cutlass Bay', dock: { x: 880, z: 640 }, island: { x: 945, z: 668, r: 48, h: 7, port: true } },
+  rig: { id: 'rig', name: 'Anchor Rig', dock: { x: 1180, z: -900 } },
+  sunset: { id: 'sunset', name: 'Sunset Cay', dock: { x: -1260, z: 300 }, island: { x: -1325, z: 320, r: 56, h: 7, port: true } },
+};
+
+export type CargoKind = 'passengers' | 'divers' | 'cargo';
+
+export interface Mission {
+  id: string;
+  title: string;
+  blurb: string;
+  kind: CargoKind;
+  /** What the player is carrying, shown in the HUD. */
+  load: string;
+  /** Label of the condition bar. */
+  conditionLabel: string;
+  to: string; // place id
+  basePay: number; // dollars at 100 % condition
+  rep: number; // reputation gained at full condition
+  repRequired: number;
+  /** How easily the load is hurt by slams and a rough ride (1 = normal). */
+  fragility: number;
+  /** Condition lost per second regardless of the ride (melting ice). */
+  decayPerSec?: number;
+  /** Seconds the boat must sit still at the drop-off. */
+  unloadSec: number;
+  /** Par time in seconds for the speed bonus. */
+  parSec: number;
+}
+
+export const MISSIONS: Mission[] = [
+  { id: 'fishermen', title: 'Fishermen to Reef Shoal', blurb: 'Two old salts want to be on the reef before the bite starts. Easy water, easy money.', kind: 'passengers', load: '2 fishermen', conditionLabel: 'Fishermen\'s mood', to: 'reef', basePay: 70, rep: 4, repRequired: 0, fragility: 0.8, unloadSec: 3, parSec: 120 },
+  { id: 'friends', title: 'Friends to Palm Cay', blurb: 'A group of friends is off to the neighbouring port for the weekend. They will not enjoy a soaking.', kind: 'passengers', load: '3 friends', conditionLabel: 'Passengers\' mood', to: 'palm', basePay: 140, rep: 6, repRequired: 4, fragility: 1.1, unloadSec: 3, parSec: 190 },
+  { id: 'divers', title: 'Divers to Coral Gardens', blurb: 'Two divers and a pile of gear. They want a gentle ride and a very still boat at the dive flag.', kind: 'divers', load: '2 divers + gear', conditionLabel: 'Divers\' mood', to: 'coral', basePay: 210, rep: 8, repRequired: 8, fragility: 1.0, unloadSec: 6, parSec: 190 },
+  { id: 'gear', title: 'Fishing gear to Pelican Rock', blurb: 'Nets, traps and tackle for the keeper on the rock. Gear is tough, but do not drown it.', kind: 'cargo', load: 'Fishing gear', conditionLabel: 'Cargo condition', to: 'pelican', basePay: 260, rep: 9, repRequired: 14, fragility: 0.6, unloadSec: 4, parSec: 170 },
+  { id: 'rum', title: 'Rum to Cutlass Bay', blurb: 'Crates of the good stuff for the Cutlass Bay bar. Every broken bottle comes out of your pay.', kind: 'cargo', load: 'Rum crates', conditionLabel: 'Cargo condition', to: 'cutlass', basePay: 420, rep: 12, repRequired: 24, fragility: 1.5, unloadSec: 4, parSec: 260 },
+  { id: 'oil', title: 'Oil tanks to Anchor Rig', blurb: 'Sealed drums for the offshore rig. Heavy, awkward, and nobody wants a leak. Long haul.', kind: 'cargo', load: 'Oil tanks', conditionLabel: 'Cargo condition', to: 'rig', basePay: 640, rep: 16, repRequired: 38, fragility: 1.3, unloadSec: 5, parSec: 330 },
+  { id: 'ice', title: 'Ice to Sunset Cay', blurb: 'The fish market is out of ice. It is melting while you read this. Fast and smooth.', kind: 'cargo', load: 'Ice blocks', conditionLabel: 'Ice left', to: 'sunset', basePay: 820, rep: 20, repRequired: 55, fragility: 0.9, decayPerSec: 0.09, unloadSec: 4, parSec: 300 },
+];
+
+// ---- economy -------------------------------------------------------------------------------------
+
+export const FUEL_PRICE = 2.5; // $ per litre
+export const TOW_FEE = 60;
+export const TOW_REP = -3;
+export const START_MONEY = 100;
+/** Litres per minute at a given throttle lever position (-0.5..1); a small idle burn when stopped. */
+export function fuelRateLPerMin(throttle: number): number {
+  return 0.06 + 2.3 * Math.pow(Math.min(1, Math.abs(throttle)), 1.6);
+}
+
+export function distanceBetween(a: { x: number; z: number }, b: { x: number; z: number }): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+export function missionDistance(m: Mission): number {
+  return distanceBetween(PLACES.georgetown.dock, PLACES[m.to].dock);
+}
+
+/** Damage (condition points) taken this frame from a slam and a bad ride. */
+export function damageStep(dt: number, fragility: number, slam: number, comfort: number): number {
+  const slamD = fragility * 14 * slam * dt;
+  const rideD = comfort < 40 ? fragility * 0.35 * ((40 - comfort) / 40) * dt : 0;
+  return slamD + rideD;
+}
+
+export interface Payout {
+  pay: number;
+  rep: number;
+  bonus: number;
+  conditionPct: number;
+  onTime: boolean;
+}
+
+export function payoutFor(m: Mission, condition: number, seconds: number): Payout {
+  const c = Math.max(0, Math.min(100, condition));
+  const onTime = seconds <= m.parSec;
+  const base = m.basePay * (0.35 + 0.65 * (c / 100));
+  const bonus = onTime && c >= 50 ? Math.round(base * 0.15) : 0;
+  const repK = c >= 80 ? 1 : c >= 50 ? 0.7 : c >= 25 ? 0.4 : -0.5;
+  return { pay: Math.round(base), bonus, rep: Math.round(m.rep * repK * 10) / 10, conditionPct: Math.round(c), onTime };
+}
+
+// ---- progression ---------------------------------------------------------------------------------
+
+export const RANKS: { rep: number; name: string }[] = [
+  { rep: 0, name: 'Deckhand' },
+  { rep: 15, name: 'Local Skipper' },
+  { rep: 40, name: 'Harbour Captain' },
+  { rep: 70, name: 'Master Captain' },
+  { rep: 100, name: 'Yacht Captain' },
+];
+
+/** Boats that reputation will unlock (purchase comes with the shop). */
+export const UNLOCKS: { rep: number; name: string }[] = [
+  { rep: 25, name: 'Cabin Cruiser' },
+  { rep: 55, name: 'Offshore Trawler' },
+  { rep: 90, name: 'Luxury Yacht' },
+];
+
+export function rankFor(rep: number): string {
+  let n = RANKS[0].name;
+  for (const r of RANKS) if (rep >= r.rep) n = r.name;
+  return n;
+}
+
+export function nextUnlock(rep: number): { rep: number; name: string } | undefined {
+  return UNLOCKS.find((u) => rep < u.rep);
+}
