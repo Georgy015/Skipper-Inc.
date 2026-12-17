@@ -80,8 +80,10 @@ export class World {
         void main() { vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform float uOpacity; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
         void main() {
-          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
-          float a = uOpacity * edge * pow(1.0 - vUv.y, 1.6) * (0.35 + 0.65 * (1.0 - vUv.y));
+          float edge = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
+          edge = edge * sqrt(edge);
+          float up = clamp(1.0 - vUv.y, 0.0, 1.0);
+          float a = clamp(uOpacity * edge * up * sqrt(up) * (0.35 + 0.65 * up), 0.0, 1.0);
           gl_FragColor = vec4(vec3(1.8, 1.25, 0.45) * a, a);
         }`,
     });
