@@ -207,6 +207,8 @@ function scatterFeature(f: Island | Stack, spacing: number, seed: number, filter
 export interface Vegetation {
   group: THREE.Group;
   counts: Record<string, number>;
+  /** Tops of the larger boulders: somewhere for a gull to stand. */
+  perches: { x: number; y: number; z: number }[];
 }
 
 /** Palms, scrub, grass and boulders on every island. `avoid` keeps buildings and piers clear. */
@@ -363,12 +365,15 @@ export function buildVegetation(avoid: Exclusion[]): Vegetation {
     m.receiveShadow = true;
     return m;
   });
+  const perches: { x: number; y: number; z: number }[] = [];
   rockSpots.forEach((s) => {
     const bi = Math.floor(R() * boulderGeos.length);
     const size = (s.big ? 1.0 + R() * 1.8 : 0.35 + Math.pow(R(), 2) * 1.6) * (s.h > 0 ? 1 : 0.8);
     e.set((R() - 0.5) * 0.5, R() * 6.28, (R() - 0.5) * 0.5);
     q.setFromEuler(e);
-    m4.compose(pv.set(s.x, s.h - size * 0.18, s.z), q, sc.set(size * (0.9 + R() * 0.5), size * (0.7 + R() * 0.5), size * (0.9 + R() * 0.5)));
+    const sy = size * (0.7 + R() * 0.5);
+    m4.compose(pv.set(s.x, s.h - size * 0.18, s.z), q, sc.set(size * (0.9 + R() * 0.5), sy, size * (0.9 + R() * 0.5)));
+    if (size > 0.95 && s.h > 0.3) perches.push({ x: s.x, y: s.h - size * 0.18 + sy * 0.62, z: s.z });
     const mesh = rockMeshes[bi];
     mesh.setMatrixAt(mesh.count, m4);
     tint.setHSL(0.08 + R() * 0.04, 0.12 + R() * 0.14, 0.36 + R() * 0.2);
@@ -382,5 +387,5 @@ export function buildVegetation(avoid: Exclusion[]): Vegetation {
   });
   counts.boulders = rockSpots.length;
 
-  return { group, counts };
+  return { group, counts, perches };
 }

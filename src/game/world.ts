@@ -31,6 +31,7 @@ export class World {
   stats = { triangles: 0, palms: 0, scrub: 0, boulders: 0, grass: 0 };
   private readonly colliders: Collider[] = [];
   private piers: PierSegment[] = [];
+  perches: { x: number; y: number; z: number }[] = [];
   private readonly marker = new THREE.Group();
   private readonly buoys: THREE.Mesh[] = [];
   private readonly beam: THREE.Mesh;
@@ -53,6 +54,7 @@ export class World {
     const veg = buildVegetation(ports.exclusions);
     this.group.add(veg.group);
     Object.assign(this.stats, veg.counts);
+    this.perches = veg.perches;
 
     for (const p of Object.values(PLACES)) {
       if (p.id === 'rig') this.addRig(p);

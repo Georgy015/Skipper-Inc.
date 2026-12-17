@@ -14,6 +14,8 @@ import { ChaseCamera } from './camera';
 import { Wake } from './fx/wake';
 import { Game } from './game/game';
 import { World } from './game/world';
+import { buildBirds } from './game/birds';
+import { PLACES } from './game/missions';
 import { setLandSky } from './game/landMaterial';
 import { BED_BOX } from './game/terrain';
 import { Input } from './input';
@@ -44,6 +46,8 @@ const ocean = new Ocean();
 const world = new World();
 ocean.setBed(world.bedTexture, BED_BOX.x0, BED_BOX.z0, BED_BOX.x1, BED_BOX.z1);
 scene.add(sky.group, ocean.group, world.group);
+const birds = buildBirds(Object.values(PLACES).map((p) => p.dock), world.perches);
+scene.add(birds.group);
 
 const sunDir = new THREE.Vector3(...SUN_DIR).normalize();
 const sun = new THREE.DirectionalLight(0xfff0d0, 3.4);
@@ -167,6 +171,7 @@ function frame(now: number): void {
     ui.arrowDeg = (((game.bearing - boat.heading) * 180) / Math.PI);
     world.showMarker(game.phase === 'sailing' || game.phase === 'free' ? game.target : undefined);
     world.update(simTime, boat.pos.x, boat.pos.z);
+    birds.update(dt, simTime, boat.pos.x, boat.pos.z, Math.hypot(boat.vel.x, boat.vel.z));
     input.relaxLook(dt);
   }
 
@@ -207,4 +212,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean, chase, game, world };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean, chase, game, world, birds };
