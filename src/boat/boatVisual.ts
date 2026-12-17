@@ -4,6 +4,22 @@ import type { BoatSpec } from '../data/boats';
 import { P } from '../params';
 import { buildBoat } from './boatModel';
 
+/** Where Luka stands, in the boat's frame (origin at the centre of mass, -Z = bow, +X = starboard). */
+export const LUKA_POS = { x: 0.3, y: -0.09, z: 0.64, scale: 1 };
+
+/** Some hosts (e.g. the preview page) cannot serve .glb: the hosted build ships base64 text copies. */
+async function loadGltf(path: string) {
+  const loader = new GLTFLoader();
+  if (import.meta.env.VITE_MODEL_B64 === '1') {
+    const text = (await (await fetch(import.meta.env.BASE_URL + path + '.b64.txt')).text()).trim();
+    const bin = atob(text);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return loader.parseAsync(bytes.buffer, '');
+  }
+  return loader.loadAsync(import.meta.env.BASE_URL + path);
+}
+
 /** The boat's 3D body: a GLB hull with a turning wheel, a swinging outboard and a spinning propeller. */
 export class BoatVisual {
   /** Origin = centre of mass, axes = game axes (+X right, +Y up, -Z forward). */
@@ -12,6 +28,8 @@ export class BoatVisual {
   private outboard?: THREE.Object3D;
   private propeller?: THREE.Object3D;
   private propAngle = 0;
+  private mixer?: THREE.AnimationMixer;
+  skipper?: THREE.Object3D;
   loaded = false;
   /** Hull footprint used by the ocean shader to cut water out of the boat's interior. */
   hull?: HullProfile;
@@ -26,20 +44,8 @@ export class BoatVisual {
 
   async load(): Promise<void> {
     // Some hosts (e.g. the preview page) cannot serve .glb: the hosted build ships a base64 text copy.
-    const asText = import.meta.env.VITE_MODEL_B64 === '1';
-    const url = import.meta.env.BASE_URL + this.spec.model + (asText ? '.b64.txt' : '');
     try {
-      const loader = new GLTFLoader();
-      let gltf;
-      if (asText) {
-        const text = (await (await fetch(url)).text()).trim();
-        const bin = atob(text);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        gltf = await loader.parseAsync(bytes.buffer, '');
-      } else {
-        gltf = await loader.loadAsync(url);
-      }
+      const gltf = await loadGltf(this.spec.model);
       const model = gltf.scene;
       model.rotation.y = this.spec.modelYaw;
       // shift so the centre of mass sits at the group origin
@@ -57,12 +63,42 @@ export class BoatVisual {
       this.root.remove(this.root.getObjectByName('placeholder')!);
       this.root.add(model);
       this.loaded = true;
+      void this.loadSkipper();
     } catch (err) {
       console.warn('Boat model failed to load, keeping placeholder', err);
     }
   }
 
+  /** Luka, the skipper: stands behind the helm and plays his idle loop. */
+  private async loadSkipper(): Promise<void> {
+    try {
+      const gltf = await loadGltf('models/luka.glb');
+      const luka = gltf.scene;
+      luka.name = 'Luka';
+      luka.rotation.y = Math.PI; // the model faces +Z, the bow is -Z
+      luka.position.set(LUKA_POS.x, LUKA_POS.y, LUKA_POS.z);
+      luka.scale.setScalar(LUKA_POS.scale);
+      luka.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.frustumCulled = false;
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+      this.root.add(luka);
+      if (gltf.animations.length) {
+        this.mixer = new THREE.AnimationMixer(luka);
+        this.mixer.clipAction(gltf.animations[0]).play();
+      }
+      this.skipper = luka;
+    } catch (err) {
+      console.warn('Skipper model failed to load', err);
+    }
+  }
+
   update(dt: number, steer: number, rpm: number, throttle: number): void {
+    this.mixer?.update(dt);
     if (this.wheel) this.wheel.rotation.y = -steer * 2.6; // clockwise from above = starboard
     if (this.outboard) this.outboard.rotation.y = (steer * P.maxSteerDeg * Math.PI) / 180; // thrust swings to port for a right turn
     if (this.propeller) {

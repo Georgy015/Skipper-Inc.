@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "build:hosted": "tsc --noEmit && VITE_MODEL_B64=1 vite build --outDir dist-hosted && base64 -w0 public/models/skipper13.glb > dist-hosted/models/skipper13.glb.b64.txt && rm dist-hosted/models/skipper13.glb",
+    "build:hosted": "tsc --noEmit && VITE_MODEL_B64=1 vite build --outDir dist-hosted && base64 -w0 public/models/skipper13.glb > dist-hosted/models/skipper13.glb.b64.txt && base64 -w0 public/models/luka.glb > dist-hosted/models/luka.glb.b64.txt && rm dist-hosted/models/skipper13.glb dist-hosted/models/luka.glb",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
