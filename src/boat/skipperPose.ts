@@ -89,11 +89,11 @@ export class SkipperRig {
   private setupGrips(wheel: THREE.Object3D): void {
     this.boatRoot.updateWorldMatrix(true, true);
     const c = wheel.getWorldPosition(new THREE.Vector3());
-    const R = 0.25; // wrist ring: the palm then lands on the 0.185 m rim
+    const R = 0.2; // wrist ring: the palm then lands on the 0.185 m rim
     // angle measured from the rim point nearest the skipper (towards the stern)
     const pt = (deg: number) => {
       const a = (deg * Math.PI) / 180;
-      const world = c.clone().add(new THREE.Vector3(Math.sin(a) * R, 0.0, Math.cos(a) * R).applyQuaternion(this.boatRoot.getWorldQuaternion(new THREE.Quaternion())));
+      const world = c.clone().add(new THREE.Vector3(Math.sin(a) * R, -0.02, Math.cos(a) * R).applyQuaternion(this.boatRoot.getWorldQuaternion(new THREE.Quaternion())));
       return wheel.worldToLocal(world);
     };
     this.grip = { l: pt(-62), r: pt(38) };
