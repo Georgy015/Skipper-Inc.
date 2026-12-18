@@ -8,5 +8,7 @@ export interface CharacterSpec {
 export const CHARACTERS: Record<string, CharacterSpec> = {
   luka: { id: 'luka', name: 'Luka', model: 'models/luka.glb' },
   ivan: { id: 'ivan', name: 'Ivan', model: 'models/ivan.glb' },
+  mia: { id: 'mia', name: 'Mia', model: 'models/mia.glb' },
+  nico: { id: 'nico', name: 'Nico', model: 'models/nico.glb' },
   branko: { id: 'branko', name: 'Branko', model: 'models/branko.glb' },
 };
