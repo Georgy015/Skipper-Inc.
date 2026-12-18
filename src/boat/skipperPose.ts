@@ -170,7 +170,7 @@ export class SkipperRig {
         target = this.seatPoint(0.36, side === 'L' ? -0.17 : 0.17, this.seat.hips.y + 0.12);
       }
       // elbows drop and go outwards
-      const pole = this.boatRoot.localToWorld(new THREE.Vector3(side === 'L' ? -1 : 1, -0.6, 0.5)).sub(this.boatRoot.getWorldPosition(new THREE.Vector3()));
+      const pole = this.seatPoint(-0.5, side === 'L' ? -1 : 1, this.seat.hips.y - 0.6).sub(this.seatPoint(0, 0, this.seat.hips.y)); // elbows out and down, relative to where he faces
       twoBone(arm, fore, hand, target, pole);
     }
   }
