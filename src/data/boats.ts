@@ -42,7 +42,7 @@ export const SKIPPER_13: BoatSpec = {
   comInModel: [-0.1, 0.12, 0],
   nodes: { wheel: 'Wheel', outboard: 'Outboard', propeller: 'Propeller' },
   design: { hullColor: '#d9531e', cowlColor: '#16424a', bowStretch: 1.1, bowNarrow: 0.28, bowSheer: 0.12 },
-  skipper: { pose: 'seated', hips: { x: 0.14, y: 0.42, z: 0.8 }, feetZ: 0.45, feetY: 0.0 },
+  skipper: { pose: 'seated', hips: { x: 0.14, y: 0.3, z: 0.8 }, feetZ: 0.45, feetY: 0.0 },
   price: 0,
   reputationRequired: 0,
   passengers: 4,
