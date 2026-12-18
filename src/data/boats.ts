@@ -47,7 +47,7 @@ export const SKIPPER_13: BoatSpec = {
   skipper: { pose: 'seated', hips: { x: 0.14, y: 0.3, z: 0.8 }, yaw: 0, footReach: 0.35, feetY: 0.0 },
   passengerSeats: [
     { pose: 'seated', hips: { x: -0.42, y: 0.3, z: 0.8 }, yaw: 0, footReach: 0.35, feetY: 0.0 },
-    { pose: 'seated', hips: { x: 0.0, y: 0.3, z: -1.15 }, yaw: Math.PI, footReach: 0.4, feetY: 0.0 },
+    { pose: 'seated', hips: { x: 0.0, y: 0.3, z: -1.4 }, yaw: Math.PI, footReach: 0.4, feetY: 0.0 },
   ],
   price: 0,
   reputationRequired: 0,
