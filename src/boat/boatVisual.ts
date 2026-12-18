@@ -4,6 +4,7 @@ import type { BoatSpec } from '../data/boats';
 import { P } from '../params';
 import { buildBoat } from './boatModel';
 import { SkipperRig } from './skipperPose';
+import { CHARACTERS } from '../data/characters';
 
 /** Standing spot for Luka on bigger boats (boat frame: origin at the centre of mass, -Z = bow, +X = starboard). */
 export const LUKA_STAND = { x: 0.3, y: -0.09, z: 0.64, scale: 1 };
@@ -33,6 +34,9 @@ export class BoatVisual {
   private rig?: SkipperRig;
   private speed01 = 0;
   skipper?: THREE.Object3D;
+  private readonly passengers = new Map<string, { obj: THREE.Object3D; mixer?: THREE.AnimationMixer }>();
+  private readonly loading = new Set<string>();
+  private crew: string[] = [];
   loaded = false;
   /** Hull footprint used by the ocean shader to cut water out of the boat's interior. */
   hull?: HullProfile;
@@ -110,8 +114,62 @@ export class BoatVisual {
     }
   }
 
+  /** Who is aboard right now (character ids, in order). Models load the first time they are needed. */
+  setPassengers(ids: string[]): void {
+    if (ids.length === this.crew.length && ids.every((id, i) => id === this.crew[i])) return;
+    this.crew = [...ids];
+    this.applyPassengers();
+    for (const id of ids) if (!this.passengers.has(id) && !this.loading.has(id)) void this.loadPassenger(id);
+  }
+
+  private applyPassengers(): void {
+    for (const [id, p] of this.passengers) {
+      const slot = this.crew.indexOf(id);
+      const spot = this.spec.passengerSpots[slot];
+      p.obj.visible = slot >= 0 && !!spot;
+      if (p.obj.visible) {
+        p.obj.position.set(spot.x, spot.y, spot.z);
+        p.obj.rotation.y = Math.PI + spot.yaw; // the models face +Z, the bow is -Z
+      }
+    }
+  }
+
+  private async loadPassenger(id: string): Promise<void> {
+    const spec = CHARACTERS[id];
+    if (!spec) return;
+    this.loading.add(id);
+    try {
+      const gltf = await loadGltf(spec.model);
+      const obj = gltf.scene;
+      obj.name = spec.name;
+      obj.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.frustumCulled = false;
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
+      });
+      let mixer: THREE.AnimationMixer | undefined;
+      if (gltf.animations.length) {
+        mixer = new THREE.AnimationMixer(obj);
+        const action = mixer.clipAction(gltf.animations[0]);
+        action.time = Math.random() * gltf.animations[0].duration; // so two men never sway in step
+        action.play();
+      }
+      this.root.add(obj);
+      this.passengers.set(id, { obj, mixer });
+      this.applyPassengers();
+    } catch (err) {
+      console.warn('Passenger model failed to load', id, err);
+    } finally {
+      this.loading.delete(id);
+    }
+  }
+
   update(dt: number, steer: number, rpm: number, throttle: number): void {
     this.mixer?.update(dt);
+    for (const p of this.passengers.values()) if (p.obj.visible) p.mixer?.update(dt);
     this.speed01 += (Math.min(1, Math.abs(throttle)) - this.speed01) * Math.min(1, dt * 2);
     if (this.wheel) this.wheel.rotation.y = -steer * 2.6; // clockwise from above = starboard
     if (this.outboard) this.outboard.rotation.y = (steer * P.maxSteerDeg * Math.PI) / 180; // thrust swings to port for a right turn

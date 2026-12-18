@@ -41,6 +41,8 @@ export interface Mission {
   fragility: number;
   /** Condition lost per second regardless of the ride (melting ice). */
   decayPerSec?: number;
+  /** Characters who ride along (ids from data/characters.ts); they appear in the boat while the mission runs. */
+  crew?: string[];
   /** Seconds the boat must sit still at the drop-off. */
   unloadSec: number;
   /** Par time in seconds for the speed bonus. */
@@ -48,7 +50,7 @@ export interface Mission {
 }
 
 export const MISSIONS: Mission[] = [
-  { id: 'fishermen', title: 'Fishermen to Reef Shoal', blurb: 'Two old salts want to be on the reef before the bite starts. Easy water, easy money.', kind: 'passengers', load: '2 fishermen', conditionLabel: 'Fishermen\'s mood', to: 'reef', basePay: 70, rep: 4, repRequired: 0, fragility: 0.8, unloadSec: 3, parSec: 120 },
+  { id: 'fishermen', title: 'Fishermen to Reef Shoal', blurb: 'Two old salts want to be on the reef before the bite starts. Easy water, easy money.', kind: 'passengers', load: '2 fishermen', crew: ['ivan', 'branko'], conditionLabel: 'Fishermen\'s mood', to: 'reef', basePay: 70, rep: 4, repRequired: 0, fragility: 0.8, unloadSec: 3, parSec: 120 },
   { id: 'friends', title: 'Friends to Palm Cay', blurb: 'A group of friends is off to the neighbouring port for the weekend. They will not enjoy a soaking.', kind: 'passengers', load: '3 friends', conditionLabel: 'Passengers\' mood', to: 'palm', basePay: 140, rep: 6, repRequired: 4, fragility: 1.1, unloadSec: 3, parSec: 190 },
   { id: 'divers', title: 'Divers to Coral Gardens', blurb: 'Two divers and a pile of gear. They want a gentle ride and a very still boat at the dive flag.', kind: 'divers', load: '2 divers + gear', conditionLabel: 'Divers\' mood', to: 'coral', basePay: 210, rep: 8, repRequired: 8, fragility: 1.0, unloadSec: 6, parSec: 190 },
   { id: 'gear', title: 'Fishing gear to Pelican Rock', blurb: 'Nets, traps and tackle for the keeper on the rock. Gear is tough, but do not drown it.', kind: 'cargo', load: 'Fishing gear', conditionLabel: 'Cargo condition', to: 'pelican', basePay: 260, rep: 9, repRequired: 14, fragility: 0.6, unloadSec: 4, parSec: 170 },

@@ -25,6 +25,8 @@ export interface BoatSpec {
   };
   /** Where Luka sits or stands (boat frame: x right, y up, z towards the stern). */
   skipper: SkipperSeat;
+  /** Where passengers stand (boat frame; yaw 0 = facing the bow). Filled in order. */
+  passengerSpots: { x: number; y: number; z: number; yaw: number }[];
   // economy / progression (placeholders)
   price: number;
   reputationRequired: number;
@@ -43,6 +45,10 @@ export const SKIPPER_13: BoatSpec = {
   nodes: { wheel: 'Wheel', outboard: 'Outboard', propeller: 'Propeller' },
   design: { hullColor: '#d9531e', cowlColor: '#16424a', bowStretch: 1.1, bowNarrow: 0.28, bowSheer: 0.12 },
   skipper: { pose: 'seated', hips: { x: 0.14, y: 0.3, z: 0.8 }, feetZ: 0.45, feetY: 0.0 },
+  passengerSpots: [
+    { x: -0.42, y: -0.09, z: -0.45, yaw: 0.2 },
+    { x: 0.4, y: -0.09, z: -1.0, yaw: -0.2 },
+  ],
   price: 0,
   reputationRequired: 0,
   passengers: 4,
