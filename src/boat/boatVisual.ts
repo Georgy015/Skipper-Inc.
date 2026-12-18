@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { BoatSpec } from '../data/boats';
 import { P } from '../params';
 import { buildBoat } from './boatModel';
-import { SkipperRig } from './skipperPose';
+import { SkipperRig, type SkipperSeat } from './skipperPose';
 import { CHARACTERS } from '../data/characters';
 
 /** Standing spot for Luka on bigger boats (boat frame: origin at the centre of mass, -Z = bow, +X = starboard). */
@@ -34,7 +34,7 @@ export class BoatVisual {
   private rig?: SkipperRig;
   private speed01 = 0;
   skipper?: THREE.Object3D;
-  private readonly passengers = new Map<string, { obj: THREE.Object3D; mixer?: THREE.AnimationMixer }>();
+  private readonly passengers = new Map<string, { obj: THREE.Object3D; mixer?: THREE.AnimationMixer; rig?: SkipperRig; seat?: SkipperSeat; hipsY: number }>();
   private readonly loading = new Set<string>();
   private crew: string[] = [];
   loaded = false;
@@ -125,11 +125,14 @@ export class BoatVisual {
   private applyPassengers(): void {
     for (const [id, p] of this.passengers) {
       const slot = this.crew.indexOf(id);
-      const spot = this.spec.passengerSpots[slot];
-      p.obj.visible = slot >= 0 && !!spot;
-      if (p.obj.visible) {
-        p.obj.position.set(spot.x, spot.y, spot.z);
-        p.obj.rotation.y = Math.PI + spot.yaw; // the models face +Z, the bow is -Z
+      const seat = this.spec.passengerSeats[slot];
+      p.obj.visible = slot >= 0 && !!seat;
+      if (!p.obj.visible) continue;
+      p.obj.position.set(seat.hips.x, seat.hips.y - p.hipsY, seat.hips.z);
+      p.obj.rotation.y = Math.PI + seat.yaw; // the models face +Z, the bow is -Z
+      if (p.seat !== seat) {
+        p.seat = seat;
+        p.rig = new SkipperRig(p.obj, this.root, seat);
       }
     }
   }
@@ -150,15 +153,20 @@ export class BoatVisual {
           m.receiveShadow = true;
         }
       });
+      obj.updateMatrixWorld(true);
+      const hipsBone = obj.getObjectByName('Hips');
+      const hipsY = hipsBone ? hipsBone.getWorldPosition(new THREE.Vector3()).y - obj.getWorldPosition(new THREE.Vector3()).y : 0.95;
       let mixer: THREE.AnimationMixer | undefined;
       if (gltf.animations.length) {
         mixer = new THREE.AnimationMixer(obj);
-        const action = mixer.clipAction(gltf.animations[0]);
+        const clip = gltf.animations[0];
+        clip.tracks = clip.tracks.filter((t) => /^(Head|Hips)\.position|^Head\./.test(t.name));
+        const action = mixer.clipAction(clip);
         action.time = Math.random() * gltf.animations[0].duration; // so two men never sway in step
         action.play();
       }
       this.root.add(obj);
-      this.passengers.set(id, { obj, mixer });
+      this.passengers.set(id, { obj, mixer, hipsY });
       this.applyPassengers();
     } catch (err) {
       console.warn('Passenger model failed to load', id, err);
@@ -169,7 +177,6 @@ export class BoatVisual {
 
   update(dt: number, steer: number, rpm: number, throttle: number): void {
     this.mixer?.update(dt);
-    for (const p of this.passengers.values()) if (p.obj.visible) p.mixer?.update(dt);
     this.speed01 += (Math.min(1, Math.abs(throttle)) - this.speed01) * Math.min(1, dt * 2);
     if (this.wheel) this.wheel.rotation.y = -steer * 2.6; // clockwise from above = starboard
     if (this.outboard) this.outboard.rotation.y = (steer * P.maxSteerDeg * Math.PI) / 180; // thrust swings to port for a right turn
@@ -177,6 +184,11 @@ export class BoatVisual {
       const spin = Math.abs(throttle) > 0.02 ? 12 + rpm * 70 : 3;
       this.propAngle += spin * dt * (throttle < -0.02 ? -1 : 1);
       this.propeller.rotation.x = this.propAngle;
+    }
+    for (const p of this.passengers.values()) {
+      if (!p.obj.visible) continue;
+      p.mixer?.update(dt);
+      p.rig?.update(dt, 0, this.speed01);
     }
     this.rig?.update(dt, steer, this.speed01); // after the wheel turns, so the hands follow it
   }

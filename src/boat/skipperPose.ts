@@ -3,10 +3,12 @@ import * as THREE from 'three';
 /** How the skipper is posed on a boat. Bigger boats will use 'standing'. */
 export interface SkipperSeat {
   pose: 'seated' | 'standing';
-  /** Seated: boat-frame position of the hips (x right, y up, z back). */
+  /** Seated: boat-frame position of the hips (x right, y up, z back). Standing: where the feet are. */
   hips: { x: number; y: number; z: number };
-  /** Seated: where the feet rest on the deck (boat frame). */
-  feetZ: number;
+  /** Direction he faces, as a turn from the bow (0 = bow, PI = stern). */
+  yaw: number;
+  /** Seated: how far in front of the hips the feet rest, and the deck height under them (boat frame). */
+  footReach: number;
   feetY: number;
 }
 
@@ -131,30 +133,42 @@ export class SkipperRig {
     return this.boatRoot.localToWorld(new THREE.Vector3(x, y, z));
   }
 
+  /** Boat-frame point `fwd` metres in front of and `right` metres to the right of the hips, at height y. */
+  private seatPoint(fwd: number, right: number, y: number): THREE.Vector3 {
+    const { hips, yaw } = this.seat;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    return this.toWorld(hips.x + fx * fwd - fz * right, y, hips.z + fz * fwd + fx * right);
+  }
+
   private poseLegs(): void {
     const b = this.bone;
     const s = this.seat;
-    for (const [side, dx] of [['L', -0.11], ['R', 0.11]] as const) {
+    for (const [side, dx] of [['L', -0.14], ['R', 0.14]] as const) {
       const thigh = b.get(`Thigh${side}`);
       const shin = b.get(`Shin${side}`);
       const foot = b.get(`Foot${side}`);
       if (!thigh || !shin || !foot) continue;
-      const target = this.toWorld(s.hips.x + dx * 1.3, s.feetY, s.feetZ);
-      const pole = this.toWorld(s.hips.x + dx * 2.4, 0.9, s.feetZ - 1).sub(this.toWorld(s.hips.x, 0, s.hips.z));
+      const target = this.seatPoint(s.footReach, dx * 1.2, s.feetY);
+      const pole = this.seatPoint(1, dx * 2.4, s.hips.y + 0.5).sub(this.seatPoint(0, 0, s.hips.y - 0.4));
       twoBone(thigh, shin, foot, target, pole);
     }
   }
 
   private poseArms(): void {
-    if (!this.wheel || !this.grip) return;
     const b = this.bone;
     for (const side of ['L', 'R'] as const) {
       const arm = b.get(`Arm${side}`);
       const fore = b.get(`Forearm${side}`);
       const hand = b.get(`Hand${side}`);
       if (!arm || !fore || !hand) continue;
-      const g = side === 'L' ? this.grip.l : this.grip.r;
-      const target = this.wheel.localToWorld(g.clone());
+      let target: THREE.Vector3;
+      if (this.wheel && this.grip) {
+        target = this.wheel.localToWorld((side === 'L' ? this.grip.l : this.grip.r).clone());
+      } else {
+        // no wheel: hands rest on the knees
+        target = this.seatPoint(0.36, side === 'L' ? -0.17 : 0.17, this.seat.hips.y + 0.12);
+      }
       // elbows drop and go outwards
       const pole = this.boatRoot.localToWorld(new THREE.Vector3(side === 'L' ? -1 : 1, -0.6, 0.5)).sub(this.boatRoot.getWorldPosition(new THREE.Vector3()));
       twoBone(arm, fore, hand, target, pole);
