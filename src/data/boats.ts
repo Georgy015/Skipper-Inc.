@@ -1,3 +1,5 @@
+import type { SkipperSeat } from '../boat/skipperPose';
+
 /**
  * Boat catalogue (data-driven). Only boat #1 exists so far; economy fields are placeholders
  * until the progression design is settled.
@@ -21,6 +23,8 @@ export interface BoatSpec {
     bowNarrow: number; // 0..1 pinch of the bow plan-view
     bowSheer: number; // metres of extra bow height
   };
+  /** Where Luka sits or stands (boat frame: x right, y up, z towards the stern). */
+  skipper: SkipperSeat;
   // economy / progression (placeholders)
   price: number;
   reputationRequired: number;
@@ -38,6 +42,7 @@ export const SKIPPER_13: BoatSpec = {
   comInModel: [-0.1, 0.12, 0],
   nodes: { wheel: 'Wheel', outboard: 'Outboard', propeller: 'Propeller' },
   design: { hullColor: '#d9531e', cowlColor: '#16424a', bowStretch: 1.1, bowNarrow: 0.28, bowSheer: 0.12 },
+  skipper: { pose: 'seated', hips: { x: 0.14, y: 0.5, z: 0.9 }, feetZ: 0.5, feetY: 0.0 },
   price: 0,
   reputationRequired: 0,
   passengers: 4,

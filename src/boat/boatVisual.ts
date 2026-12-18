@@ -3,9 +3,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { BoatSpec } from '../data/boats';
 import { P } from '../params';
 import { buildBoat } from './boatModel';
+import { SkipperRig } from './skipperPose';
 
-/** Where Luka stands, in the boat's frame (origin at the centre of mass, -Z = bow, +X = starboard). */
-export const LUKA_POS = { x: 0.3, y: -0.09, z: 0.64, scale: 1 };
+/** Standing spot for Luka on bigger boats (boat frame: origin at the centre of mass, -Z = bow, +X = starboard). */
+export const LUKA_STAND = { x: 0.3, y: -0.09, z: 0.64, scale: 1 };
 
 /** Some hosts (e.g. the preview page) cannot serve .glb: the hosted build ships base64 text copies. */
 async function loadGltf(path: string) {
@@ -29,6 +30,8 @@ export class BoatVisual {
   private propeller?: THREE.Object3D;
   private propAngle = 0;
   private mixer?: THREE.AnimationMixer;
+  private rig?: SkipperRig;
+  private speed01 = 0;
   skipper?: THREE.Object3D;
   loaded = false;
   /** Hull footprint used by the ocean shader to cut water out of the boat's interior. */
@@ -76,8 +79,14 @@ export class BoatVisual {
       const luka = gltf.scene;
       luka.name = 'Luka';
       luka.rotation.y = Math.PI; // the model faces +Z, the bow is -Z
-      luka.position.set(LUKA_POS.x, LUKA_POS.y, LUKA_POS.z);
-      luka.scale.setScalar(LUKA_POS.scale);
+      const seat = this.spec.skipper;
+      if (seat.pose === 'seated') {
+        // the model's hips stand 0.96 m above its feet: drop him so his hips land on the seat
+        luka.position.set(seat.hips.x, seat.hips.y - 0.96, seat.hips.z);
+      } else {
+        luka.position.set(LUKA_STAND.x, LUKA_STAND.y, LUKA_STAND.z);
+      }
+      luka.scale.setScalar(LUKA_STAND.scale);
       luka.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
@@ -88,9 +97,13 @@ export class BoatVisual {
       });
       this.root.add(luka);
       if (gltf.animations.length) {
+        // seated: the pose code drives the limbs and spine, so only the head and hip bob keep their keys
+        const clip = gltf.animations[0];
+        if (seat.pose === 'seated') clip.tracks = clip.tracks.filter((t) => /^(Head|Hips)\.position|^Head\./.test(t.name));
         this.mixer = new THREE.AnimationMixer(luka);
-        this.mixer.clipAction(gltf.animations[0]).play();
+        this.mixer.clipAction(clip).play();
       }
+      this.rig = new SkipperRig(luka, this.root, seat, this.wheel);
       this.skipper = luka;
     } catch (err) {
       console.warn('Skipper model failed to load', err);
@@ -99,6 +112,7 @@ export class BoatVisual {
 
   update(dt: number, steer: number, rpm: number, throttle: number): void {
     this.mixer?.update(dt);
+    this.speed01 += (Math.min(1, Math.abs(throttle)) - this.speed01) * Math.min(1, dt * 2);
     if (this.wheel) this.wheel.rotation.y = -steer * 2.6; // clockwise from above = starboard
     if (this.outboard) this.outboard.rotation.y = (steer * P.maxSteerDeg * Math.PI) / 180; // thrust swings to port for a right turn
     if (this.propeller) {
@@ -106,6 +120,7 @@ export class BoatVisual {
       this.propAngle += spin * dt * (throttle < -0.02 ? -1 : 1);
       this.propeller.rotation.x = this.propAngle;
     }
+    this.rig?.update(dt, steer, this.speed01); // after the wheel turns, so the hands follow it
   }
 }
 
