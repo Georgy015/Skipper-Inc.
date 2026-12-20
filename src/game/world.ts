@@ -236,60 +236,89 @@ export class World {
     this.floaters.push(g);
   }
 
-  /** The Santa Marta: a rusting steamer, bow up on the bank, with a broken mast and a wheelhouse above the waves. */
+  /** The Santa Marta: a rusting 40 m trawler lying on the bank, stern awash, wheelhouse and masts standing out of the sea. */
   private addWreck(p: Place): void {
+    const cx = p.dock.x - 60;
+    const cz = p.dock.z;
+    const yaw = 0.5;
     const g = new THREE.Group();
-    g.position.set(p.dock.x - 55, 0, p.dock.z);
-    g.rotation.y = 0.5;
-    const rust = withHaze(new THREE.MeshStandardMaterial({ color: 0x7a4a33, roughness: 0.9, metalness: 0.2 }));
-    const dark = withHaze(new THREE.MeshStandardMaterial({ color: 0x3b3430, roughness: 0.9 }));
-    const wood = withHaze(new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 0.95 }));
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+    g.position.set(cx, 0, cz);
+    g.rotation.y = yaw;
+    const rust = withHaze(new THREE.MeshStandardMaterial({ color: 0xa4502a, roughness: 0.9, metalness: 0.25 }));
+    const rust2 = withHaze(new THREE.MeshStandardMaterial({ color: 0xc0692f, roughness: 0.9, metalness: 0.2 }));
+    const dark = withHaze(new THREE.MeshStandardMaterial({ color: 0x3a2f2a, roughness: 0.95 }));
+    const glass = withHaze(new THREE.MeshStandardMaterial({ color: 0x12181c, roughness: 0.3 }));
+    const hullG = new THREE.Group();
+    hullG.rotation.set(0.05, 0, 0.14); // stern down, list to starboard
+    hullG.position.y = -2.9;
+    g.add(hullG);
+    const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
       m.rotation.set(rx, ry, rz);
       m.castShadow = true;
       m.receiveShadow = true;
-      g.add(m);
+      hullG.add(m);
       return m;
     };
-    // hull: two tilted slabs forming a V, listing to one side, bow lifted out of the water
-    const hull = new THREE.Group();
-    hull.rotation.set(-0.12, 0, 0.28);
-    hull.position.y = -1.6;
-    g.add(hull);
-    const hAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, rz = 0) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, 0, rz);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      hull.add(m);
+    // hull plating: plan outline (pointed bow at -z), extruded upward with the deck well cut out
+    const outline = (half: number, bow: number, stern: number, hs: number): THREE.Shape => {
+      const s = new THREE.Shape(); // shape y = -z
+      s.moveTo(0, -bow);
+      s.bezierCurveTo(half * 0.5, -bow + 3, half, -bow + 10, half, -bow + 17);
+      s.lineTo(half, -stern + 4);
+      s.lineTo(hs, -stern);
+      s.lineTo(-hs, -stern);
+      s.lineTo(-half, -stern + 4);
+      s.lineTo(-half, -bow + 17);
+      s.bezierCurveTo(-half, -bow + 10, -half * 0.5, -bow + 3, 0, -bow);
+      return s;
     };
-    hAdd(new THREE.BoxGeometry(0.4, 3.4, 20), rust, -2.2, 1.0, 0, 0, 0.38);
-    hAdd(new THREE.BoxGeometry(0.4, 3.4, 20), rust, 2.2, 1.0, 0, 0, -0.38);
-    hAdd(new THREE.BoxGeometry(5.2, 0.3, 14), dark, 0, 2.2, 2.5);
-    // bow: a pointed prow rising high
-    const prow = new THREE.Mesh(new THREE.ConeGeometry(2.6, 7, 4), rust);
-    prow.rotation.set(Math.PI / 2 + 0.3, Math.PI / 4, 0);
-    prow.position.set(0, 2.6, -13);
-    prow.castShadow = true;
-    hull.add(prow);
-    // exposed ribs of the broken stern
-    for (let i = 0; i < 5; i++) {
-      hAdd(new THREE.BoxGeometry(0.18, 3.2, 0.18), dark, -2.1, 1.2, 4 + i * 1.6, 0, 0.38);
-      hAdd(new THREE.BoxGeometry(0.18, 3.2, 0.18), dark, 2.1, 1.2, 4 + i * 1.6, 0, -0.38);
-    }
-    // wheelhouse and a snapped mast
-    hAdd(new THREE.BoxGeometry(3.2, 2.4, 3.6), wood, 0, 3.6, -1.5);
-    hAdd(new THREE.BoxGeometry(3.4, 0.2, 3.8), dark, 0, 4.9, -1.5);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 9, 8), wood);
-    mast.position.set(0, 6.5, -6);
-    mast.rotation.set(0.08, 0, -0.25);
-    mast.castShadow = true;
-    hull.add(mast);
-    add(new THREE.CylinderGeometry(0.1, 0.1, 5, 6), dark, 1.5, 3.0, 6, 1.2, 0, 0.6);
+    const shell = outline(4.6, -20, 20, 3.8);
+    const well = outline(4.0, -19, 19.4, 3.3);
+    // deck well: an opening from the wheelhouse aft; the bow stays decked over
+    const wellPath = new THREE.Path();
+    wellPath.moveTo(-3.7, 3);
+    wellPath.lineTo(3.7, 3);
+    wellPath.lineTo(3.4, -19);
+    wellPath.lineTo(-3.4, -19);
+    wellPath.lineTo(-3.7, 3);
+    shell.holes.push(wellPath);
+    const wallGeo = new THREE.ExtrudeGeometry(shell, { depth: 4.5, bevelEnabled: false });
+    wallGeo.rotateX(-Math.PI / 2);
+    put(wallGeo, rust, 0, 0, 0);
+    const keelGeo = new THREE.ExtrudeGeometry(outline(4.6, -20, 20, 3.8), { depth: 0.3, bevelEnabled: false });
+    keelGeo.rotateX(-Math.PI / 2);
+    put(keelGeo, dark, 0, 0, 0);
+    // inner walls of the well in a different rust, the floor of the hold darker
+    const innerGeo = new THREE.ExtrudeGeometry(new THREE.Shape(wellPath.getPoints()), { depth: 0.3, bevelEnabled: false });
+    innerGeo.rotateX(-Math.PI / 2);
+    put(innerGeo, dark, 0, 1.4, 0);
+    void well;
+    // bulwark / hull seam stripes
+    put(new THREE.BoxGeometry(9.4, 0.25, 36), rust2, 0, 3.4, 1.5).scale.set(0.98, 1, 0.9);
+    // wheelhouse near the bow: walls, window bands, overhanging roof
+    put(new THREE.BoxGeometry(5.2, 3.2, 4.2), rust2, 0, 6.1, -9.4);
+    for (const [wx, wz, w, d] of [[0, -11.52, 4.2, 0.1], [2.62, -9.4, 0.1, 3.2], [-2.62, -9.4, 0.1, 3.2]] as const) put(new THREE.BoxGeometry(w, 1.0, d), glass, wx, 6.5, wz);
+    put(new THREE.BoxGeometry(6.0, 0.3, 5.4), rust, 0, 7.9, -9.6);
+    put(new THREE.BoxGeometry(1.2, 2.6, 0.2), dark, 1.5, 5.8, -7.28); // door opening
+    // fore mast with crosstree, leaning
+    put(new THREE.CylinderGeometry(0.16, 0.24, 14, 8), rust, 0, 12.5, -13, -0.05, 0, 0.12);
+    put(new THREE.BoxGeometry(4.4, 0.18, 0.18), dark, 0.5, 15.5, -13.2, 0, 0, 0.12);
+    // boom lying along the well
+    put(new THREE.CylinderGeometry(0.12, 0.14, 15, 8), rust, 1.6, 8.0, -2.5, Math.PI / 2 - 0.35, 0, 0);
+    // rear gantry (A-frame trawl gantry) near the awash stern
+    for (const sx of [-3.2, 3.2]) put(new THREE.CylinderGeometry(0.2, 0.28, 8, 8), rust, sx, 7.5, 14, 0, 0, sx > 0 ? 0.28 : -0.28);
+    put(new THREE.BoxGeometry(8.2, 0.4, 0.5), rust2, 0, 11.4, 14);
+    put(new THREE.BoxGeometry(5.0, 0.2, 4.0), rust, 0, 11.7, 15);
+    // torn plates sticking up along the broken port side
+    for (let i = 0; i < 5; i++) put(new THREE.BoxGeometry(0.2, 2.2 + (i % 2), 3), rust, -4.5, 5.4, 4 + i * 3, 0, 0, 0.25 + i * 0.06);
     this.group.add(g);
+
+    // solid: a keel-line segment (the same collision the piers use) covering the hull, so boats bump and slide along it
+    const ux = Math.sin(yaw);
+    const uz = Math.cos(yaw);
+    this.piers.push({ ax: cx - ux * 19, az: cz - uz * 19, bx: cx + ux * 19, bz: cz + uz * 19, half: 4.4 });
   }
 
   private addRig(p: Place): void {
