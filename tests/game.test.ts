@@ -242,3 +242,21 @@ describe('dangerous cargo', () => {
     expect(g2.result?.title).toBe('Mission aborted');
   });
 });
+
+describe('rare dangerous cargo', () => {
+  it('shows up only now and then on a fresh board', () => {
+    const { g } = mk();
+    g.showAll = false;
+    g.save.rep = 60;
+    g.save.boat = 'cove67';
+    let seed = 99;
+    g.rng = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+    let withHazard = 0;
+    for (let i = 0; i < 400; i++) {
+      g.refreshBoard(true);
+      if (g.jobsHere().some((m) => m.hazard)) withHazard++;
+    }
+    expect(withHazard).toBeGreaterThan(40);
+    expect(withHazard).toBeLessThan(160);
+  });
+});

@@ -40,6 +40,7 @@ export interface GameHooks {
 export const DOCK_RADIUS = 16; // m, around a mooring point
 export const DOCK_MAX_SPEED = 1.7; // m/s (~3.3 kn) to count as "stopped"
 export const WRECKED_REP = -6; // reputation lost when the load is ruined and the job is aborted
+const HAZARD_CHANCE = 0.22; // chance per fresh board that a dangerous-cargo job is on it
 const BOARD_REFRESH = 120; // seconds before a harbour's board is re-dealt
 const BOARD_LEAVE = 45; // m from the port before the board closes
 
@@ -129,7 +130,7 @@ export class Game {
     const port = this.port;
     if (!force && this.boardAt[port] !== undefined && this.clock - this.boardAt[port] < BOARD_REFRESH) return;
     this.boardAt[port] = this.clock;
-    const pool = MISSIONS.filter((m) => missionOrigin(m) === port && this.isUnlocked(m) && this.boatOk(m));
+    const pool = MISSIONS.filter((m) => missionOrigin(m) === port && this.isUnlocked(m) && this.boatOk(m) && !m.hazard);
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(this.rng() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -137,6 +138,9 @@ export class Game {
     const home = port === 'georgetown';
     const n = home ? Math.min(pool.length, 1 + Math.floor(this.rng() * 3)) : this.rng() < 0.6 ? 1 : 0;
     this.boards[port] = pool.slice(0, n).map((m) => m.id);
+    // dangerous cargo is rare: only now and then does one turn up on the board
+    const risky = MISSIONS.filter((m) => m.hazard && missionOrigin(m) === port && this.isUnlocked(m) && this.boatOk(m));
+    if (risky.length && this.rng() < HAZARD_CHANCE) this.boards[port].unshift(risky[Math.floor(this.rng() * risky.length) % risky.length].id);
   }
 
   boatOk(m: Mission): boolean {
