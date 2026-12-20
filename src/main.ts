@@ -148,6 +148,10 @@ gui = createDebug({
     ui.rebuild();
     ui.toast('Test funds added: reputation 30, $5000', 'good');
   },
+  onTestRescue: () => {
+    if (game.forceRescue()) ui.toast('Rescue call added to the job board', 'good');
+    else ui.toast('Moor at a harbour first (job board open), then press the button', 'bad');
+  },
 });
 gui.close();
 resetBoat();

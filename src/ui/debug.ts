@@ -6,6 +6,7 @@ export interface DebugHooks {
   onReset: () => void;
   /** Testing shortcut: enough reputation and money to try every boat. */
   onTestFunds: () => void;
+  onTestRescue: () => void;
   onVisuals: () => void;
 }
 
@@ -96,6 +97,7 @@ export function createDebug(h: DebugHooks): GUI {
   };
   gui.add(tools, 'reset').name('Reset boat (R)');
   gui.add({ funds: () => h.onTestFunds() }, 'funds').name('Testing: rep 30 + $5000');
+  gui.add({ rescue: () => h.onTestRescue() }, 'rescue').name('Testing: trigger a rescue call');
   gui.add(tools, 'defaults').name('Restore defaults');
   gui.add(tools, 'copy').name('Copy params as JSON');
   return gui;

@@ -132,6 +132,14 @@ export class Game {
     return this.phase === 'sailing' && !!this.mission && !(this.mission.rescue && this.stage === 'pickup');
   }
 
+  /** Testing: put a rescue call on the board right now (ignores reputation, boat and cooldown). */
+  forceRescue(): boolean {
+    if (this.phase !== 'dock') return false;
+    this.offer = makeRescue(this.port, this.rng);
+    this.hooks.changed();
+    return !!this.offer;
+  }
+
   /** People who are actually in the boat right now. */
   get crewAboard(): string[] {
     const m = this.mission;
