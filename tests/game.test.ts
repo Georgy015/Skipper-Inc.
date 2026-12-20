@@ -119,3 +119,54 @@ describe('other ports', () => {
     expect(g.target.id).toBe('georgetown');
   });
 });
+
+describe('rescue calls', () => {
+  const setup = () => {
+    const m = mk();
+    m.g.save.rep = 40;
+    m.g.save.boat = 'cove67';
+    return m;
+  };
+  it('only come with enough reputation and a Cove 67 or bigger', () => {
+    const { g } = setup();
+    g.rng = () => 0;
+    g.save.boat = 'skipper-skiff';
+    g.rollOffer();
+    expect(g.offer).toBeUndefined();
+    g.save.boat = 'cove67';
+    g.save.rep = 10;
+    g.rollOffer();
+    expect(g.offer).toBeUndefined();
+    g.save.rep = 40;
+    g.rollOffer();
+    expect(g.offer?.rescue).toBeTruthy();
+  });
+  it('rescue is picked up in time, then paid; too late costs reputation', () => {
+    const { g } = setup();
+    g.rng = () => 0;
+    g.rollOffer();
+    const offer = g.offer!;
+    const spot = offer.rescue!.spot.dock;
+    g.accept(offer.id);
+    expect(g.phase).toBe('sailing');
+    expect(g.crewAboard).toEqual([]);
+    for (let i = 0; i < 100; i++) g.update(0.1, at(spot.x, spot.z));
+    expect(g.crewAboard.length).toBe(2);
+    expect(g.target.id).toBe('georgetown');
+    const money0 = g.money;
+    const h = PLACES.georgetown.dock;
+    for (let i = 0; i < 100; i++) g.update(0.1, at(h.x, h.z));
+    expect(g.phase).toBe('result');
+    expect(g.money).toBeGreaterThan(money0);
+
+    const g2 = setup().g;
+    g2.rng = () => 0;
+    g2.rollOffer();
+    const rep0 = g2.rep;
+    g2.accept(g2.offer!.id);
+    for (let i = 0; i < 4000 && g2.phase === 'sailing'; i++) g2.update(0.1, at(0, 0, { speed: 5 }));
+    expect(g2.phase).toBe('result');
+    expect(g2.result?.title).toBe('Too late');
+    expect(g2.rep).toBeLessThan(rep0);
+  });
+});

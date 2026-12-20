@@ -44,6 +44,8 @@ export interface Mission {
   fragility: number;
   /** Condition lost per second regardless of the ride (melting ice). */
   decayPerSec?: number;
+  /** Rescue jobs: reach the pick-up point within the time limit, then bring the people to `to`. */
+  rescue?: { spot: Place; limitSec: number; pickupSec: number; failRep: number };
   /** Port the job is picked up at (default Georgetown). */
   from?: string;
   /** Characters who ride along (ids from data/characters.ts); they appear in the boat while the mission runs. */
@@ -89,6 +91,7 @@ export function missionOrigin(m: Mission): string {
 }
 
 export function missionDistance(m: Mission): number {
+  if (m.rescue) return distanceBetween(PLACES[missionOrigin(m)].dock, m.rescue.spot.dock) + distanceBetween(m.rescue.spot.dock, PLACES[m.to].dock);
   return distanceBetween(PLACES[missionOrigin(m)].dock, PLACES[m.to].dock);
 }
 

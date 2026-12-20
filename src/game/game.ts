@@ -2,7 +2,8 @@ import {
   FUEL_PRICE, MISSIONS, PLACES, PORTS_WITH_BOARD, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance, missionOrigin,
   payoutFor, type Mission, type Payout, type Place,
 } from './missions';
-import { boatById, type BoatSpec } from '../data/boats';
+import { BOATS, boatById, type BoatSpec } from '../data/boats';
+import { RESCUE_CHANCE, RESCUE_COOLDOWN, RESCUE_MIN_BOAT, RESCUE_MIN_REP, makeRescue } from './rescue';
 import { freshSave, loadSave, wipeSave, writeSave, type SaveData } from './save';
 
 export type Phase = 'dock' | 'free' | 'sailing' | 'result';
@@ -59,6 +60,14 @@ export class Game {
   inZone = false;
   /** The harbour the boat is moored at (job board and refuelling apply there). */
   port = 'georgetown';
+  /** A rescue call waiting at this harbour (shown on top of the board). */
+  offer?: Mission;
+  /** Rescue run: heading for the survivors (pickup) or bringing them home (deliver). */
+  stage: 'pickup' | 'deliver' = 'deliver';
+  rescueLeft = 0; // seconds left to reach the survivors
+  rng: () => number = Math.random;
+  private clock = 0;
+  private nextRoll = 0; // game seconds before another rescue call can come in
   /** After casting off the board stays shut until the boat has moved away. */
   private castOffHold = false;
 
@@ -102,6 +111,33 @@ export class Game {
     this.save.fuel = b.fuelTankL; // boats are kept topped up in harbour
     this.setBoat(b);
     this.hooks.changed();
+  }
+
+  /** Rescue calls need the Cove 67 or a bigger boat. */
+  canRescue(): boolean {
+    const have = BOATS.findIndex((b) => b.id === this.save.boat);
+    return have >= BOATS.findIndex((b) => b.id === RESCUE_MIN_BOAT);
+  }
+
+  /** Sometimes a rescue call is waiting when you moor (not too often, and only for a big enough boat). */
+  rollOffer(): void {
+    this.offer = undefined;
+    if (this.save.rep < RESCUE_MIN_REP || !this.canRescue() || this.clock < this.nextRoll) return;
+    this.nextRoll = this.clock + RESCUE_COOLDOWN;
+    if (this.rng() < RESCUE_CHANCE) this.offer = makeRescue(this.port, this.rng);
+  }
+
+  /** Something (or someone) is on board that can be hurt. */
+  get loaded(): boolean {
+    return this.phase === 'sailing' && !!this.mission && !(this.mission.rescue && this.stage === 'pickup');
+  }
+
+  /** People who are actually in the boat right now. */
+  get crewAboard(): string[] {
+    const m = this.mission;
+    if (this.phase !== 'sailing' || !m) return [];
+    if (m.rescue && this.stage === 'pickup') return [];
+    return m.crew ?? [];
   }
 
   get fuel(): number {
@@ -150,12 +186,23 @@ export class Game {
   }
 
   accept(id: string): void {
-    const m = MISSIONS.find((x) => x.id === id);
+    const m = this.offer?.id === id ? this.offer : MISSIONS.find((x) => x.id === id);
     if (!m || this.phase !== 'dock' || !this.isUnlocked(m) || missionOrigin(m) !== this.port) return;
     this.mission = m;
     this.condition = 100;
     this.elapsed = 0;
     this.unload = 0;
+    this.offer = undefined;
+    if (m.rescue) {
+      this.stage = 'pickup';
+      this.rescueLeft = m.rescue.limitSec;
+      this.target = m.rescue.spot;
+      this.phase = 'sailing';
+      this.hooks.toast(`Rescue call! Reach the survivors within ${m.rescue.limitSec} s.`, 'bad');
+      this.hooks.changed();
+      return;
+    }
+    this.stage = 'deliver';
     this.target = PLACES[m.to];
     this.phase = 'sailing';
     this.hooks.toast(`Loaded: ${m.load}. Head for ${this.target.name}.`, 'info');
@@ -166,6 +213,7 @@ export class Game {
   castOff(): void {
     if (this.phase === 'dock') {
       this.castOffHold = true;
+      this.offer = undefined;
       this.phase = 'free';
       this.hooks.changed();
     }
@@ -181,6 +229,7 @@ export class Game {
       this.hooks.teleportHome();
       this.port = 'georgetown';
       this.phase = 'dock';
+      this.rollOffer();
     } else {
       this.phase = 'free';
     }
@@ -219,6 +268,7 @@ export class Game {
     this.hooks.teleportHome();
     this.phase = 'dock';
     this.port = 'georgetown';
+    this.offer = undefined;
     this.dead = false;
     this.hooks.changed();
   }
@@ -226,7 +276,7 @@ export class Game {
   /** The boat hit land at `speed` m/s. */
   impact(speed: number): void {
     if (speed < 1.2) return;
-    if (this.mission && this.phase === 'sailing') {
+    if (this.loaded && this.mission) {
       const dmg = this.mission.fragility * speed * 4;
       this.condition = Math.max(0, this.condition - dmg);
       this.hooks.toast('Ouch! You ran aground. ' + this.mission.load + ' shaken up', 'bad');
@@ -242,12 +292,13 @@ export class Game {
       this.scrapeToast = 6;
       this.hooks.toast('Shallow water! Watch your depth.', 'bad');
     }
-    if (this.mission && this.phase === 'sailing') {
+    if (this.loaded && this.mission) {
       this.condition = Math.max(0, this.condition - this.mission.fragility * 1.1 * k * Math.min(speed, 4) * dt);
     }
   }
 
   update(dt: number, b: BoatState): void {
+    this.clock += dt;
     const t = this.target.dock;
     this.distance = distanceBetween(b, t);
     this.bearing = Math.atan2(t.x - b.x, -(t.z - b.z));
@@ -276,11 +327,27 @@ export class Game {
 
     if (this.phase === 'sailing' && this.mission) {
       const m = this.mission;
-      this.elapsed += dt;
-      this.condition = Math.max(0, this.condition - damageStep(dt, m.fragility, b.slam, b.comfort) - (m.decayPerSec ?? 0) * dt);
+      const picking = !!m.rescue && this.stage === 'pickup';
+      if (picking) {
+        this.rescueLeft -= dt;
+      } else {
+        this.elapsed += dt;
+        this.condition = Math.max(0, this.condition - damageStep(dt, m.fragility, b.slam, b.comfort) - (m.decayPerSec ?? 0) * dt);
+      }
       if (this.inZone && b.speed < DOCK_MAX_SPEED) this.unload += dt;
       else this.unload = Math.max(0, this.unload - dt * 2);
-      if (this.unload >= m.unloadSec) this.complete(m);
+      if (picking) {
+        if (this.unload >= (m.rescue?.pickupSec ?? m.unloadSec)) {
+          // survivors on board: now bring them home
+          this.stage = 'deliver';
+          this.unload = 0;
+          this.elapsed = 0;
+          this.condition = 100;
+          this.target = PLACES[m.to];
+          this.hooks.toast(`${m.load} aboard! Take them to ${this.target.name}.`, 'good');
+          this.hooks.changed();
+        } else if (this.rescueLeft <= 0) this.failRescue(m);
+      } else if (this.unload >= m.unloadSec) this.complete(m);
     } else if (this.phase === 'free') {
       if (this.castOffHold && (here > BOARD_LEAVE || b.speed > 2.5)) this.castOffHold = false;
       if (!this.castOffHold && b.speed < DOCK_MAX_SPEED) {
@@ -288,10 +355,12 @@ export class Game {
         if (p) {
           this.port = p.id;
           this.phase = 'dock';
+          this.rollOffer();
           this.hooks.changed();
         }
       }
     } else if (this.phase === 'dock' && here > BOARD_LEAVE) {
+      this.offer = undefined;
       this.phase = 'free';
       this.hooks.changed();
     }
@@ -304,6 +373,21 @@ export class Game {
     }
   }
 
+  /** Too late: the rescue is called off and your name takes a knock. */
+  private failRescue(m: Mission): void {
+    const loss = -(m.rescue?.failRep ?? 5);
+    this.save.rep = Math.max(0, this.save.rep + loss);
+    this.persist();
+    this.result = {
+      ok: false, title: 'Too late', pay: 0, rep: loss, towed: false,
+      lines: [`You did not reach ${this.target.name} in time.`, `Another crew picked up ${m.load.replace('rescued ', '')}.`, `Reputation ${loss}`],
+    };
+    this.phase = 'result';
+    this.target = PLACES.georgetown;
+    this.hooks.toast('Rescue aborted: too late!', 'bad');
+    this.hooks.changed();
+  }
+
   private complete(m: Mission): void {
     const p = payoutFor(m, this.condition, this.elapsed);
     const total = p.pay + p.bonus;
@@ -312,7 +396,7 @@ export class Game {
     this.save.done[m.id] = (this.save.done[m.id] ?? 0) + 1;
     this.save.best[m.id] = Math.max(this.save.best[m.id] ?? 0, total);
     const lines = [
-      `${m.load} delivered to ${PLACES[m.to].name}`,
+      m.rescue ? `${m.load} brought safely to ${PLACES[m.to].name}` : `${m.load} delivered to ${PLACES[m.to].name}`,
       `${m.conditionLabel}: ${p.conditionPct}%`,
       `Fare: $${p.pay}`,
     ];

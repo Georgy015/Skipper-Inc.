@@ -72,6 +72,12 @@
   .job .jp { grid-row:1 / span 2; grid-column:2; text-align:right; font-family:'Lilita One',sans-serif; font-size:24px; color:#1b8f55; align-self:center; }
   .job .jp small { display:block; font-family:Nunito,sans-serif; font-weight:800; font-size:12px; color:var(--navy); }
   .job .jm { font-size:12px; font-weight:800; color:var(--orange); grid-column:1; }
+  .job.rescue { border-color:#c0262d; background:#ffe9e7; box-shadow:0 0 0 3px rgba(214,40,40,.25); animation:rescuepulse 1.4s ease-in-out infinite; }
+  .job.rescue:hover { background:#ffd9d5; }
+  .job.rescue .jt { color:#c0262d; } .job.rescue .jm { color:#c0262d; }
+  @keyframes rescuepulse { 50% { box-shadow:0 0 0 7px rgba(214,40,40,.12); } }
+  #objective.rescue { border-color:#c0262d; box-shadow:0 4px 0 #c0262d; background:#fff0ee; }
+  #objective.rescue .ttl, #objective.rescue #objhint { color:#c0262d; }
   .btn { font-family:'Lilita One',sans-serif; font-size:18px; color:#fff; background:var(--orange); border:3px solid var(--navy); border-radius:12px; padding:6px 18px; box-shadow:0 3px 0 var(--navy); cursor:pointer; }
   .btn:hover { filter:brightness(1.08); } .btn.alt { background:var(--navy); } .btn:disabled { opacity:.45; cursor:not-allowed; }
   .rowflex { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:12px; }

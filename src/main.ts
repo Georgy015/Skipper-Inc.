@@ -213,7 +213,7 @@ function frame(now: number): void {
   sun.position.copy(boat.pos).addScaledVector(sunDir, 200);
   boatMesh.position.copy(boat.pos);
   boatMesh.quaternion.copy(boat.quat);
-  boatVisual.setPassengers(game.phase === 'sailing' ? game.mission?.crew ?? [] : []);
+  boatVisual.setPassengers(game.crewAboard);
   boatVisual.update(dt, boat.steer, boat.rpm, boat.throttle);
   fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
   right.set(1, 0, 0).applyQuaternion(boat.quat).setY(0).normalize();

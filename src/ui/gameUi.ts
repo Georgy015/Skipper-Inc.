@@ -48,12 +48,21 @@ export class GameUi {
     const g = this.game;
     const here = PLACES[g.port];
     const home = g.port === 'georgetown';
-    const rows = MISSIONS.filter((m) => missionOrigin(m) === g.port).map((m) => {
+    const list = [...(g.offer ? [g.offer] : []), ...MISSIONS.filter((m) => missionOrigin(m) === g.port)];
+    const rows = list.map((m) => {
       const locked = !g.isUnlocked(m);
       const dist = Math.round(missionDistance(m));
       const fuelNeed = g.fuelEstimate(m);
       const warn = !locked && g.fuel < fuelNeed ? ` &middot; <span style="color:#c0262d">needs about ${fuelNeed} L, you have ${g.fuel.toFixed(0)}</span>` : '';
       const done = g.save.done[m.id] ? ` &middot; done ${g.save.done[m.id]}&times;` : '';
+      if (m.rescue) {
+        return `<button class="job rescue" data-job="${m.id}">
+        <span class="jt">&#128680; ${m.title}</span>
+        <span class="jp">${money(m.basePay)}<small>+${m.rep} rep</small></span>
+        <span class="jd">${m.blurb}</span>
+        <span class="jm">Reach them within ${m.rescue.limitSec} s &middot; ${dist} m round trip &middot; pays 30% extra &middot; miss it and you lose ${m.rescue.failRep} reputation${warn}</span>
+      </button>`;
+      }
       return `<button class="job${locked ? ' locked' : ''}" data-job="${m.id}" ${locked ? 'disabled' : ''}>
         <span class="jt">${locked ? '&#128274; ' : ''}${m.title}</span>
         <span class="jp">${money(m.basePay)}<small>+${m.rep} rep</small></span>
@@ -148,6 +157,8 @@ export class GameUi {
     obj.classList.toggle('show', sailing || free);
     if (sailing || free) {
       const m = g.mission;
+      const pickup = sailing && !!m!.rescue && g.stage === 'pickup';
+      obj.classList.toggle('rescue', pickup);
       $('objttl').textContent = sailing ? m!.title : 'Free sailing';
       $('objdist').textContent = g.distance >= 1000 ? (g.distance / 1000).toFixed(2) + ' km' : Math.round(g.distance) + ' m';
       // arrow: bearing relative to the boat's heading is applied by the caller through `arrowDeg`
@@ -159,14 +170,17 @@ export class GameUi {
       cf.style.width = cond + '%';
       cf.className = cond < 35 ? 'warn' : '';
       (cf as HTMLElement).style.background = cond < 35 ? '' : cond < 65 ? '#ff6b2c' : '';
-      ($('condlbl').parentElement!.parentElement as HTMLElement).style.display = sailing ? '' : 'none';
+      ($('condlbl').parentElement!.parentElement as HTMLElement).style.display = sailing && !pickup ? '' : 'none';
+      $('unloadlbl').textContent = pickup ? 'Taking them aboard...' : 'Unloading...';
       const un = $('unloadrow');
       const show = sailing && g.unload > 0.05;
       un.style.display = show ? '' : 'none';
-      if (show && m) $('unloadfill').style.width = Math.min(100, (g.unload / m.unloadSec) * 100) + '%';
+      if (show && m) $('unloadfill').style.width = Math.min(100, (g.unload / (pickup ? m.rescue!.pickupSec : m.unloadSec)) * 100) + '%';
       const slow = boatSpeed < DOCK_MAX_SPEED;
       $('objhint').textContent = g.dead
         ? 'Out of fuel! A tow boat is on its way...'
+        : pickup
+          ? g.inZone ? 'Slow down and hold still to take them aboard' : `Hurry! ${Math.max(0, Math.ceil(g.rescueLeft))} s left to reach them`
         : sailing
           ? g.inZone ? (slow ? 'Hold still while unloading...' : 'Slow down and hold still at the buoys') : `Head for ${PLACES[m!.to].name}`
           : g.inZone ? 'Slow down to moor' : 'Slow down inside a harbour\'s buoys to open its job board (map: M)';
