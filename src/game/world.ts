@@ -69,6 +69,7 @@ export class World {
       if (p.id === 'rig') this.addRig(p);
       else if (p.id === 'reef' || p.id === 'coral' || p.id === 'wreck') this.addFlag(p);
       if (p.id === 'wreck') this.addWreck(p);
+      if (p.kind === 'port') this.addMooringBuoys(p);
     }
 
     // ---- active marker: ring of bobbing buoys and a tall light beam
@@ -234,6 +235,28 @@ export class World {
     g.add(mast, flag, float);
     this.group.add(g);
     this.floaters.push(g);
+  }
+
+  /** A ring of small bobbing buoys that shows where to slow down and moor at a harbour. */
+  private addMooringBuoys(p: Place): void {
+    const geo = new THREE.CylinderGeometry(0.16, 0.34, 1.0, 12);
+    const red = new THREE.MeshStandardMaterial({ color: 0xd9531e, roughness: 0.45 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf1ede2, roughness: 0.45 });
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.2;
+      const x = p.dock.x + Math.cos(a) * this.ringR;
+      const z = p.dock.z + Math.sin(a) * this.ringR;
+      if (groundHeight(x, z) > -0.8) continue; // not on the beach or shoal
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      const m = new THREE.Mesh(geo, i % 2 ? red : white);
+      m.position.y = 0.3;
+      m.castShadow = true;
+      g.add(m);
+      this.group.add(g);
+      this.floaters.push(g);
+    }
   }
 
   /** The Santa Marta: a rusting 40 m trawler lying on the bank, stern awash, wheelhouse and masts standing out of the sea. */
