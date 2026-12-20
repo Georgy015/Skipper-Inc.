@@ -125,7 +125,7 @@ export const COVE_67: BoatSpec = {
   reputationRequired: 25,
   passengers: 6,
   fuelTankL: 140,
-  fuelBurn: 2.6,
+  fuelBurn: 3.12,
 };
 
 export const BOATS: BoatSpec[] = [SKIPPER_13, COVE_67];
