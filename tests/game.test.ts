@@ -202,3 +202,43 @@ describe('ruined load', () => {
     expect(g.result?.pay).toBe(0);
   });
 });
+
+describe('dangerous cargo', () => {
+  const hz = () => {
+    const { g } = mk();
+    g.showAll = false;
+    g.save.rep = 60;
+    g.save.boat = 'cove67';
+    g.refreshBoard(true);
+    return g;
+  };
+  it('is only offered to the Cove 67 and bigger, and pays 30% more per metre than rum', () => {
+    const g = hz();
+    g.showAll = true;
+    const chem = MISSIONS.find((m) => m.id === 'chem')!;
+    expect(g.boatOk(chem)).toBe(true);
+    g.save.boat = 'skipper-skiff';
+    expect(g.boatOk(chem)).toBe(false);
+    const rum = MISSIONS.find((m) => m.id === 'rum')!;
+    expect(chem.basePay / missionDistance(chem)).toBeGreaterThan((rum.basePay / missionDistance(rum)) * 1.15);
+  });
+  it('aborts when condition drops below 80% or the boat runs over 20 knots', () => {
+    const g = hz();
+    g.showAll = true;
+    g.accept('chem');
+    expect(g.phase).toBe('sailing');
+    const rep0 = g.rep;
+    g.condition = 79;
+    g.update(0.1, at(0, 0, { speed: 3 }));
+    expect(g.phase).toBe('result');
+    expect(g.result?.title).toBe('Mission aborted');
+    expect(g.rep).toBeLessThan(rep0);
+
+    const g2 = hz();
+    g2.showAll = true;
+    g2.accept('chem');
+    for (let i = 0; i < 20 && g2.phase === 'sailing'; i++) g2.update(0.2, at(0, 0, { speed: 11 }));
+    expect(g2.phase).toBe('result');
+    expect(g2.result?.title).toBe('Mission aborted');
+  });
+});

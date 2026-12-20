@@ -63,6 +63,14 @@ export class GameUi {
         <span class="jm">Reach them within ${m.rescue.limitSec} s &middot; ${dist} m round trip &middot; pays 30% extra &middot; miss it and you lose ${m.rescue.failRep} reputation${warn}</span>
       </button>`;
       }
+      if (m.hazard && !locked) {
+        return `<button class="job hazard" data-job="${m.id}">
+        <span class="jt">&#9888; ${m.title}</span>
+        <span class="jp">${money(m.basePay)}<small>+${m.rep} rep</small></span>
+        <span class="jd">${m.blurb}</span>
+        <span class="jm">Dangerous cargo: stay under ${m.hazard.maxKnots} kn and keep condition above ${m.hazard.minCondition}%, or the job is aborted (&minus;8 rep) &middot; pays 30% extra &middot; ${dist} m out${warn}</span>
+      </button>`;
+      }
       return `<button class="job${locked ? ' locked' : ''}" data-job="${m.id}" ${locked ? 'disabled' : ''}>
         <span class="jt">${locked ? '&#128274; ' : ''}${m.title}</span>
         <span class="jp">${money(m.basePay)}<small>+${m.rep} rep</small></span>
@@ -171,6 +179,10 @@ export class GameUi {
       cf.className = cond < 35 ? 'warn' : '';
       (cf as HTMLElement).style.background = cond < 35 ? '' : cond < 65 ? '#ff6b2c' : '';
       ($('condlbl').parentElement!.parentElement as HTMLElement).style.display = sailing && !pickup ? '' : 'none';
+      const hz = sailing && m!.hazard ? m!.hazard : undefined;
+      $('condtick').style.display = hz ? '' : 'none';
+      if (hz) $('condtick').style.left = hz.minCondition + '%';
+      const kn = boatSpeed / 0.5144;
       $('unloadlbl').textContent = pickup ? 'Taking them aboard...' : 'Unloading...';
       const un = $('unloadrow');
       const show = sailing && g.unload > 0.05;
@@ -179,6 +191,10 @@ export class GameUi {
       const slow = boatSpeed < DOCK_MAX_SPEED;
       $('objhint').textContent = g.dead
         ? 'Out of fuel! A tow boat is on its way...'
+        : hz && kn > hz.maxKnots
+          ? `OVER ${hz.maxKnots} KN: slow down now! (${kn.toFixed(0)} kn)`
+        : hz && !g.inZone
+          ? `Dangerous cargo: stay under ${hz.maxKnots} kn, keep above ${hz.minCondition}%`
         : pickup
           ? g.inZone ? 'Slow down and hold still to take them aboard' : `Hurry! ${Math.max(0, Math.ceil(g.rescueLeft))} s left to reach them`
         : sailing

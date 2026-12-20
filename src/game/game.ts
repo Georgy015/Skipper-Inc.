@@ -1,5 +1,5 @@
 import {
-  FUEL_PRICE, MISSIONS, PLACES, PORTS_WITH_BOARD, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance, missionOrigin,
+  FUEL_PRICE, HAZARD_FAIL_REP, KNOT, MISSIONS, PLACES, PORTS_WITH_BOARD, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance, missionOrigin,
   payoutFor, type Mission, type Payout, type Place,
 } from './missions';
 import { BOATS, boatById, type BoatSpec } from '../data/boats';
@@ -66,6 +66,8 @@ export class Game {
   offer?: Mission;
   /** Rescue run: heading for the survivors (pickup) or bringing them home (deliver). */
   stage: 'pickup' | 'deliver' = 'deliver';
+  /** Seconds spent over the speed limit of a dangerous load. */
+  overspeed = 0;
   rescueLeft = 0; // seconds left to reach the survivors
   rng: () => number = Math.random;
   private clock = 0;
@@ -118,6 +120,7 @@ export class Game {
     this.hooks.switchBoat(b);
     this.save.fuel = b.fuelTankL; // boats are kept topped up in harbour
     this.setBoat(b);
+    this.refreshBoard(true); // the right jobs for this boat
     this.hooks.changed();
   }
 
@@ -126,7 +129,7 @@ export class Game {
     const port = this.port;
     if (!force && this.boardAt[port] !== undefined && this.clock - this.boardAt[port] < BOARD_REFRESH) return;
     this.boardAt[port] = this.clock;
-    const pool = MISSIONS.filter((m) => missionOrigin(m) === port && this.isUnlocked(m));
+    const pool = MISSIONS.filter((m) => missionOrigin(m) === port && this.isUnlocked(m) && this.boatOk(m));
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(this.rng() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -136,18 +139,26 @@ export class Game {
     this.boards[port] = pool.slice(0, n).map((m) => m.id);
   }
 
+  boatOk(m: Mission): boolean {
+    return !m.minBoat || this.boatAtLeast(m.minBoat);
+  }
+
   /** What the job board here shows. */
   jobsHere(): Mission[] {
     const all = MISSIONS.filter((m) => missionOrigin(m) === this.port);
     if (this.showAll) return all;
     const ids = this.boards[this.port] ?? [];
-    return all.filter((m) => ids.includes(m.id) && this.isUnlocked(m));
+    return all.filter((m) => ids.includes(m.id) && this.isUnlocked(m) && this.boatOk(m));
   }
 
   /** Rescue calls need the Cove 67 or a bigger boat. */
   canRescue(): boolean {
-    const have = BOATS.findIndex((b) => b.id === this.save.boat);
-    return have >= BOATS.findIndex((b) => b.id === RESCUE_MIN_BOAT);
+    return this.boatAtLeast(RESCUE_MIN_BOAT);
+  }
+
+  /** Is the boat in use this one or a bigger one? */
+  boatAtLeast(id: string): boolean {
+    return BOATS.findIndex((b) => b.id === this.save.boat) >= BOATS.findIndex((b) => b.id === id);
   }
 
   /** Sometimes a rescue call is waiting when you moor (not too often, and only for a big enough boat). */
@@ -232,6 +243,7 @@ export class Game {
     this.elapsed = 0;
     this.unload = 0;
     this.offer = undefined;
+    this.overspeed = 0;
     if (m.rescue) {
       this.stage = 'pickup';
       this.rescueLeft = m.rescue.limitSec;
@@ -408,6 +420,9 @@ export class Game {
           this.hooks.changed();
         } else if (this.rescueLeft <= 0) this.failRescue(m);
       } else if (this.condition <= 0) this.failCondition(m);
+      else if (m.hazard && this.checkHazard(m, b.speed, dt)) {
+        // aborted inside checkHazard
+      }
       else if (this.unload >= m.unloadSec) this.complete(m);
     } else if (this.phase === 'free') {
       if (this.castOffHold && (here > BOARD_LEAVE || b.speed > 2.5)) this.castOffHold = false;
@@ -433,6 +448,34 @@ export class Game {
       this.lastTrack = 0;
       this.persist();
     }
+  }
+
+  /** Dangerous cargo: returns true if the rules were broken and the job has been aborted. */
+  private checkHazard(m: Mission, speed: number, dt: number): boolean {
+    const h = m.hazard!;
+    if (this.condition < h.minCondition) {
+      this.abortHazard(`${m.conditionLabel} fell below ${h.minCondition}%: the cargo is too dangerous to carry on.`);
+      return true;
+    }
+    if (speed > h.maxKnots * KNOT) {
+      if (this.overspeed === 0) this.hooks.toast(`Over ${h.maxKnots} kn! Dangerous cargo: slow down!`, 'bad');
+      this.overspeed += dt;
+      if (this.overspeed > 3) {
+        this.abortHazard(`You raced with dangerous cargo (over ${h.maxKnots} kn): the harbour master called the job off.`);
+        return true;
+      }
+    } else this.overspeed = Math.max(0, this.overspeed - dt * 2);
+    return false;
+  }
+
+  private abortHazard(why: string): void {
+    this.save.rep = Math.max(0, this.save.rep + HAZARD_FAIL_REP);
+    this.persist();
+    this.result = { ok: false, title: 'Mission aborted', pay: 0, rep: HAZARD_FAIL_REP, towed: false, lines: [why, 'No fare for this job.', `Reputation ${HAZARD_FAIL_REP}`] };
+    this.phase = 'result';
+    this.target = PLACES.georgetown;
+    this.hooks.toast('Mission aborted!', 'bad');
+    this.hooks.changed();
   }
 
   /** The load is ruined (condition hit 0): the job is aborted and your name takes a hit. */

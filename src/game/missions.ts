@@ -46,6 +46,10 @@ export interface Mission {
   decayPerSec?: number;
   /** Rescue jobs: reach the pick-up point within the time limit, then bring the people to `to`. */
   rescue?: { spot: Place; limitSec: number; pickupSec: number; failRep: number; boat?: boolean };
+  /** Dangerous cargo: the job is aborted if condition drops below `minCondition` or the boat is driven faster than `maxKnots`. */
+  hazard?: { minCondition: number; maxKnots: number };
+  /** Needs this boat or a bigger one (id from data/boats.ts). */
+  minBoat?: string;
   /** Port the job is picked up at (default Georgetown). */
   from?: string;
   /** Characters who ride along (ids from data/characters.ts); they appear in the boat while the mission runs. */
@@ -67,11 +71,17 @@ export const MISSIONS: Mission[] = [
   { id: 'cutlass_empties', from: 'cutlass', title: 'Empty casks to Georgetown', blurb: 'The Cutlass Bay bar is sending its empties back to the cooper in town. A long, boring, well-paid run.', kind: 'cargo', load: 'Empty casks', conditionLabel: 'Cargo condition', to: 'georgetown', basePay: 360, rep: 10, repRequired: 20, fragility: 0.7, unloadSec: 4, parSec: 290 },
   { id: 'rum', title: 'Rum to Cutlass Bay', blurb: 'Crates of the good stuff for the Cutlass Bay bar. Every broken bottle comes out of your pay.', kind: 'cargo', load: 'Rum crates', conditionLabel: 'Cargo condition', to: 'cutlass', basePay: 420, rep: 12, repRequired: 24, fragility: 1.5, unloadSec: 4, parSec: 260 },
   { id: 'sunset_haul', from: 'sunset', title: 'Fish market haul to Georgetown', blurb: 'Sunset Cay lands the best snapper in the islands. The market in Georgetown wants it today.', kind: 'cargo', load: 'Snapper boxes', conditionLabel: 'Catch freshness', to: 'georgetown', basePay: 520, rep: 14, repRequired: 30, fragility: 0.9, decayPerSec: 0.05, unloadSec: 4, parSec: 340 },
+  { id: 'chem', title: 'Chemical drums to Cutlass Bay', blurb: 'Sealed drums of pool and fish-farm chemicals for the Cutlass Bay depot. Dangerous cargo: smooth hands, no hurry.', kind: 'cargo', load: 'Chemical drums (dangerous)', conditionLabel: 'Drum integrity', to: 'cutlass', basePay: 550, rep: 14, repRequired: 35, fragility: 0.7, unloadSec: 5, parSec: 330, hazard: { minCondition: 80, maxKnots: 20 }, minBoat: 'cove67' },
   { id: 'oil', title: 'Oil tanks to Anchor Rig', blurb: 'Sealed drums for the offshore rig. Heavy, awkward, and nobody wants a leak. Long haul.', kind: 'cargo', load: 'Oil tanks', conditionLabel: 'Cargo condition', to: 'rig', basePay: 640, rep: 16, repRequired: 38, fragility: 1.3, unloadSec: 5, parSec: 330 },
+  { id: 'blast', title: 'Blasting charges to Anchor Rig', blurb: 'Explosives for the rig crew. One hard knock or a reckless dash and the job is off. Cove 67 or bigger only.', kind: 'cargo', load: 'Blasting charges (dangerous)', conditionLabel: 'Crate integrity', to: 'rig', basePay: 830, rep: 18, repRequired: 45, fragility: 0.7, unloadSec: 6, parSec: 420, hazard: { minCondition: 80, maxKnots: 20 }, minBoat: 'cove67' },
   { id: 'ice', title: 'Ice to Sunset Cay', blurb: 'The fish market is out of ice. It is melting while you read this. Fast and smooth.', kind: 'cargo', load: 'Ice blocks', conditionLabel: 'Ice left', to: 'sunset', basePay: 820, rep: 20, repRequired: 55, fragility: 0.9, decayPerSec: 0.09, unloadSec: 4, parSec: 300 },
 ];
 
 // ---- economy -------------------------------------------------------------------------------------
+
+/** Reputation lost when a dangerous-cargo job is aborted. */
+export const HAZARD_FAIL_REP = -8;
+export const KNOT = 0.5144; // m/s per knot
 
 export const FUEL_PRICE = 2.5; // $ per litre
 export const TOW_FEE = 60;

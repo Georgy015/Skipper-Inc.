@@ -78,6 +78,9 @@
   @keyframes rescuepulse { 50% { box-shadow:0 0 0 7px rgba(214,40,40,.12); } }
   #objective.rescue { border-color:#c0262d; box-shadow:0 4px 0 #c0262d; background:#fff0ee; }
   #objective.rescue .ttl, #objective.rescue #objhint { color:#c0262d; }
+  .job.hazard { border-color:#b8860b; background:#fff8dc; }
+  .job.hazard:hover { background:#ffefb0; }
+  .job.hazard .jt, .job.hazard .jm { color:#8a5a00; }
   .btn { font-family:'Lilita One',sans-serif; font-size:18px; color:#fff; background:var(--orange); border:3px solid var(--navy); border-radius:12px; padding:6px 18px; box-shadow:0 3px 0 var(--navy); cursor:pointer; }
   .btn:hover { filter:brightness(1.08); } .btn.alt { background:var(--navy); } .btn:disabled { opacity:.45; cursor:not-allowed; }
   .rowflex { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:12px; }
@@ -133,7 +136,7 @@
 <div id="objective" class="hud panel">
   <div class="ttl" id="objttl"></div>
   <div class="dist"><svg id="arrow" viewBox="-20 -20 40 40"><path d="M0 -16 L12 12 L0 6 L-12 12 Z" fill="#ff6b2c" stroke="#0b2a6b" stroke-width="3" stroke-linejoin="round"/></svg><span id="objdist">0 m</span></div>
-  <div><div class="row"><span id="condlbl">Condition</span><span id="condv">100%</span></div><div class="bar"><i id="condfill"></i></div></div>
+  <div><div class="row"><span id="condlbl">Condition</span><span id="condv">100%</span></div><div class="bar"><i id="condfill"></i><span class="tick" id="condtick" style="display:none;background:#c0262d;opacity:1;width:3px"></span></div></div>
   <div id="unloadrow" style="display:none"><div class="row"><span id="unloadlbl">Unloading...</span></div><div class="bar"><i id="unloadfill" style="background:#2bb673;width:0"></i></div></div>
   <div class="sub" id="objhint"></div>
 </div>
