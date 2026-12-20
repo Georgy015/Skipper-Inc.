@@ -65,7 +65,7 @@ export class BoatVisual {
       this.rudder = this.spec.nodes.rudder ? model.getObjectByName(this.spec.nodes.rudder) ?? undefined : undefined;
       this.propeller = model.getObjectByName(this.spec.nodes.propeller) ?? undefined;
       if (this.spec.design) applyDesign(model, this.spec.design, [this.wheel, this.outboard, this.propeller]);
-      this.hull = this.spec.openHull ? buildHullProfile(model, [this.wheel, this.outboard]) : undefined;
+      this.hull = buildHullProfile(model, [this.wheel, this.outboard], this.spec.hullMask);
       this.root.remove(this.root.getObjectByName('placeholder')!);
       this.root.add(model);
       this.loaded = true;
@@ -204,7 +204,7 @@ export interface HullProfile {
  * position falls inside this footprint (at any height), so waves can never paint over the floor and
  * benches, however rough the sea or low the boat sits. The sea outside the hull is untouched.
  */
-function buildHullProfile(model: THREE.Object3D, skip: (THREE.Object3D | undefined)[]): HullProfile | undefined {
+function buildHullProfile(model: THREE.Object3D, skip: (THREE.Object3D | undefined)[], opt: BoatSpec['hullMask']): HullProfile | undefined {
   const BIN = 0.1;
   const bins = new Map<number, number>(); // slice index -> widest |z| of the upper hull
   let xMin = Infinity;
@@ -221,7 +221,7 @@ function buildHullProfile(model: THREE.Object3D, skip: (THREE.Object3D | undefin
     toModel.multiplyMatrices(inv, m.matrixWorld);
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(toModel);
-      if (v.y < 0.25) continue; // gunwale zone only
+      if (v.y < opt.yMin) continue; // gunwale zone only
       const k = Math.round(v.x / BIN);
       bins.set(k, Math.max(bins.get(k) ?? 0, Math.abs(v.z)));
       xMin = Math.min(xMin, v.x);
@@ -231,15 +231,15 @@ function buildHullProfile(model: THREE.Object3D, skip: (THREE.Object3D | undefin
   if (bins.size < 8) return undefined;
 
   // close gaps left by sparse vertices: each slice takes the widest of its neighbours (+-0.2 m)
-  const INSET = 0.05;
-  const kLo = Math.ceil(Math.max(xMin, -1.97) / BIN);
-  const kHi = Math.floor(Math.min(xMax, 1.97) / BIN);
+  const INSET = opt.inset;
+  const kLo = Math.ceil(Math.max(xMin, -opt.xLimit) / BIN);
+  const kHi = Math.floor(Math.min(xMax, opt.xLimit) / BIN);
   const widthAtModelX = (x: number): number => {
     const k = Math.round(x / BIN);
     if (k < kLo || k > kHi) return 0;
     let w = 0;
     for (let d = -2; d <= 2; d++) w = Math.max(w, bins.get(k + d) ?? 0);
-    return w > 0 ? Math.min(0.8, Math.max(0.05, w - INSET)) : 0;
+    return w > 0 ? Math.min(opt.maxHalf, Math.max(0.05, w - INSET)) : 0;
   };
 
   // resample along the boat's own forward axis (root-local z)
