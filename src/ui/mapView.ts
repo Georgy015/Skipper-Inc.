@@ -162,6 +162,37 @@ export class MapView {
       this.hits.push({ p, x: px, y: py });
     }
 
+    // rescue: the survivors' position (a boat in trouble pulses red), also for a call still on the board
+    const call = g.phase === 'sailing' && g.mission?.rescue && g.stage === 'pickup' ? g.mission : g.phase === 'dock' ? g.offer : undefined;
+    if (call?.rescue) {
+      const [rx, ry] = this.toPx(call.rescue.spot.dock.x, call.rescue.spot.dock.z);
+      const k = (performance.now() / 500) % 2;
+      const r0 = f * 0.5;
+      c.fillStyle = `rgba(214,40,40,${(0.35 * (2 - k) / 2).toFixed(2)})`;
+      c.beginPath();
+      c.arc(rx, ry, r0 * (1.6 + k * 1.6), 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#d62828';
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = Math.max(2, f * 0.2);
+      c.beginPath();
+      c.arc(rx, ry, r0 * 1.15, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#fff';
+      c.textAlign = 'center';
+      c.fillText('!', rx, ry + 1);
+      c.textAlign = 'start';
+      const label = call.rescue.boat ? 'Boat in trouble' : 'Rescue';
+      const tw = c.measureText(label).width;
+      c.fillStyle = 'rgba(214,40,40,0.92)';
+      c.beginPath();
+      c.roundRect(rx - tw / 2 - f * 0.5, ry - r0 * 2.4 - f * 0.7, tw + f, f * 1.4, f * 0.5);
+      c.fill();
+      c.fillStyle = '#fff';
+      c.fillText(label, rx - tw / 2, ry - r0 * 2.4);
+    }
+
     // compass rose, north up
     c.fillStyle = 'rgba(11,42,107,0.88)';
     c.beginPath();

@@ -42,12 +42,15 @@ interface Variant {
   blurb: string;
   label: string;
   mood: string;
+  /** A boat in trouble is drifting at the spot (shown in the world and on the map). */
+  boat?: boolean;
 }
 
 const VARIANTS: Variant[] = [
   { who: 'divers', crew: ['tara', 'marin'], title: (w) => `RESCUE: Divers adrift ${w}`, blurb: 'Their boat has gone and the current is taking them out. They have a few minutes of air.', label: '2 divers', mood: 'Divers\' mood' },
-  { who: 'fishermen', crew: ['ivan', 'branko'], title: (w) => `RESCUE: Fishermen in trouble ${w}`, blurb: 'A small fishing boat is taking water. Two men are clinging to the wreck.', label: '2 fishermen', mood: 'Fishermen\'s mood' },
+  { who: 'fishermen', crew: ['ivan', 'branko'], title: (w) => `RESCUE: Fishermen in trouble ${w}`, blurb: 'A small fishing boat is taking water. Two men are clinging to the wreck.', label: '2 fishermen', mood: 'Fishermen\'s mood', boat: true },
   { who: 'beachgoers', crew: ['mia', 'nico'], title: (w) => `RESCUE: Swimmers swept out ${w}`, blurb: 'Two beachgoers were carried out by the current and cannot get back.', label: '2 beachgoers', mood: 'Swimmers\' mood' },
+  { who: 'sailors', crew: ['mia', 'nico'], title: (w) => `RESCUE: Boat adrift ${w}`, blurb: 'Their engine died and the wind is pushing them towards the rocks. Look for the smoke signal.', label: '2 sailors', mood: 'Sailors\' mood', boat: true },
 ];
 
 /** Time allowed to reach the pick-up point, in seconds, rounded to 5. */
@@ -86,6 +89,6 @@ export function makeRescue(port: string, rnd: () => number = Math.random): Missi
     fragility: 1.2,
     unloadSec: 3,
     parSec: Math.round((back / 7 + 30) / 5) * 5,
-    rescue: { spot: place, limitSec: limit, pickupSec: RESCUE_PICKUP_SEC, failRep: RESCUE_FAIL_REP },
+    rescue: { spot: place, limitSec: limit, pickupSec: RESCUE_PICKUP_SEC, failRep: RESCUE_FAIL_REP, boat: v.boat },
   };
 }

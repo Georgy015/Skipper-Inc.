@@ -199,6 +199,9 @@ export class Traffic {
   private readonly crafts: Craft[] = [];
   private readonly cache = new Map<string, THREE.Object3D>();
   private readonly rnd: () => number;
+  /** A boat in trouble, drifting at a rescue spot: listing, with a smoke signal and a flare. */
+  private distress?: { obj: THREE.Group; fx: THREE.Group; flare: THREE.Mesh; x: number; z: number; spin: number };
+  private distressAt: { x: number; z: number } | null = null;
 
   constructor(rnd: () => number = Math.random) {
     this.rnd = rnd;
@@ -243,6 +246,59 @@ export class Traffic {
     }
   }
 
+  /** Show (or remove, with null) the boat in trouble at a rescue spot. */
+  setDistress(at: { x: number; z: number } | null): void {
+    this.distressAt = at;
+    if (!at) {
+      if (this.distress) {
+        this.distress.obj.visible = false;
+        this.distress.fx.visible = false;
+      }
+      return;
+    }
+    if (!this.distress) {
+      const proto = this.cache.values().next().value as THREE.Object3D | undefined;
+      if (!proto) return; // models still loading
+      const obj = new THREE.Group();
+      obj.rotation.order = 'YXZ';
+      obj.add(proto.clone(true));
+      const fx = new THREE.Group();
+      const smoke = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.8, 3.2, 40, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, fog: true }),
+      );
+      smoke.position.y = 22;
+      const flare = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3b1f }));
+      flare.position.y = 3.2;
+      fx.add(smoke, flare);
+      this.group.add(obj, fx);
+      this.distress = { obj, fx, flare, x: at.x, z: at.z, spin: this.rnd() * 6 };
+    }
+    const d = this.distress;
+    if (d.x !== at.x || d.z !== at.z) {
+      d.x = at.x;
+      d.z = at.z;
+      d.spin = this.rnd() * 6;
+    }
+  }
+
+  private poseDistress(t: number, px: number, pz: number): void {
+    const d = this.distress;
+    if (!d || !this.distressAt) return;
+    const far = Math.hypot(d.x - px, d.z - pz);
+    const show = this.enabled && far < 1400;
+    d.obj.visible = show;
+    d.fx.visible = show;
+    if (!show) return;
+    const hb = waterHeight(d.x + Math.sin(d.spin) * 1.6, d.z - Math.cos(d.spin) * 1.6, t);
+    const hs = waterHeight(d.x - Math.sin(d.spin) * 1.6, d.z + Math.cos(d.spin) * 1.6, t);
+    const h = (hb + hs) / 2;
+    d.obj.position.set(d.x, h - 0.15, d.z);
+    d.obj.rotation.set(-0.1 + Math.atan2(hb - hs, 3.2) * 0.6, -d.spin, 0.28);
+    d.fx.position.set(d.x, h, d.z);
+    (d.flare.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 7) > 0 ? 0xff3b1f : 0xffa04a);
+  }
+
   private newRoute(c: Craft): void {
     const options = RESCUE_SPOTS.filter((s) => {
       const d = Math.hypot(s.x - c.x, s.z - c.z);
@@ -274,6 +330,7 @@ export class Traffic {
   }
 
   update(dt: number, t: number, px: number, pz: number, wake?: Wake): void {
+    this.poseDistress(t, px, pz);
     const stormy = P.waveScale > 2.0;
     for (const c of this.crafts) {
       const far = Math.hypot(c.x - px, c.z - pz);
@@ -374,6 +431,27 @@ export class Traffic {
     const rp = fit.margin * 0.65;
     const probes: [number, number][] = [[pos.x, pos.z], [pos.x + fwd.x * fit.ahead * 0.6, pos.z + fwd.z * fit.ahead * 0.6], [pos.x - fwd.x * fit.astern * 0.6, pos.z - fwd.z * fit.astern * 0.6]];
     let hit = 0;
+    const d = this.distress;
+    if (d && d.obj.visible) {
+      for (const [qx, qz] of probes) {
+        const dx = qx - d.x;
+        const dz = qz - d.z;
+        const dist = Math.hypot(dx, dz);
+        const min = 1.1 + rp;
+        if (dist >= min || dist < 1e-3) continue;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        pos.x += nx * (min - dist) * 0.8;
+        pos.z += nz * (min - dist) * 0.8;
+        const closing = -(vel.x * nx + vel.z * nz);
+        if (closing > 0) {
+          vel.x += nx * closing * 1.2;
+          vel.z += nz * closing * 1.2;
+          vel.multiplyScalar(0.9);
+          hit = Math.max(hit, closing);
+        }
+      }
+    }
     for (const c of this.crafts) {
       if (!c.visible) continue;
       const fx = Math.sin(c.heading);

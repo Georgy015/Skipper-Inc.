@@ -221,6 +221,8 @@ function frame(now: number): void {
     const heading = fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
     const contact = world.collide(boat.pos, boat.vel, heading, dt, boatVisual.spec.fit);
     if (contact.impact > 0) game.impact(contact.impact);
+    const rm = game.phase === 'sailing' ? game.mission?.rescue : undefined;
+    traffic.setDistress(rm?.boat ? rm.spot.dock : null);
     traffic.update(dt, simTime, boat.pos.x, boat.pos.z, wake);
     const crash = game.phase === 'dock' ? 0 : traffic.collide(boat.pos, boat.vel, heading, boatVisual.spec.fit);
     if (crash > 0) game.collision(crash);
