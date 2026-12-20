@@ -135,7 +135,18 @@ const resetBoat = () => {
   boat.reset(0, 0, 0, simTime);
   chase.snap(boat);
 };
-gui = createDebug({ onSea, onReset: resetBoat, onVisuals });
+gui = createDebug({
+  onSea,
+  onReset: resetBoat,
+  onVisuals,
+  onTestFunds: () => {
+    game.save.rep = Math.max(game.save.rep, 30);
+    game.save.money = Math.max(game.save.money, 5000);
+    game.persist();
+    ui.rebuild();
+    ui.toast('Test funds added: reputation 30, $5000', 'good');
+  },
+});
 gui.close();
 resetBoat();
 onSea();

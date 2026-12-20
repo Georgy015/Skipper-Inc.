@@ -4,6 +4,8 @@ import { DEFAULTS, P, type Params } from '../params';
 export interface DebugHooks {
   onSea: () => void;
   onReset: () => void;
+  /** Testing shortcut: enough reputation and money to try every boat. */
+  onTestFunds: () => void;
   onVisuals: () => void;
 }
 
@@ -93,6 +95,7 @@ export function createDebug(h: DebugHooks): GUI {
     copy: () => void navigator.clipboard?.writeText(JSON.stringify(P, null, 2)),
   };
   gui.add(tools, 'reset').name('Reset boat (R)');
+  gui.add({ funds: () => h.onTestFunds() }, 'funds').name('Testing: rep 30 + $5000');
   gui.add(tools, 'defaults').name('Restore defaults');
   gui.add(tools, 'copy').name('Copy params as JSON');
   return gui;
