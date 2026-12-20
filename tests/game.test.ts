@@ -6,6 +6,7 @@ const mk = () => {
   const toasts: string[] = [];
   let homed = 0;
   const g = new Game({ toast: (m) => toasts.push(m), teleportHome: () => homed++, switchBoat: () => {}, changed: () => {} });
+  g.showAll = true; // most tests pick jobs by id
   return { g, toasts, homed: () => homed };
 };
 const at = (x: number, z: number, o: Partial<BoatState> = {}): BoatState => ({ x, z, speed: 0, throttle: 0, slam: 0, comfort: 100, ...o });
@@ -168,5 +169,20 @@ describe('rescue calls', () => {
     expect(g2.phase).toBe('result');
     expect(g2.result?.title).toBe('Too late');
     expect(g2.rep).toBeLessThan(rep0);
+  });
+});
+
+describe('job boards', () => {
+  it('Georgetown lists only a few unlocked jobs, and the board is re-dealt after a while', () => {
+    const { g } = mk();
+    g.showAll = false;
+    g.save.rep = 60;
+    g.refreshBoard(true);
+    const first = g.jobsHere();
+    expect(first.length).toBeGreaterThanOrEqual(1);
+    expect(first.length).toBeLessThanOrEqual(3);
+    expect(first.every((m) => g.isUnlocked(m))).toBe(true);
+    g.refreshBoard(); // too soon: same jobs
+    expect(g.jobsHere().map((m) => m.id)).toEqual(first.map((m) => m.id));
   });
 });

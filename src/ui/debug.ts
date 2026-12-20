@@ -1,5 +1,6 @@
 import GUI from 'lil-gui';
 import { DEFAULTS, P, type Params } from '../params';
+import { PRESETS, type SeaState, type Weather } from '../game/weather';
 
 export interface DebugHooks {
   onSea: () => void;
@@ -7,18 +8,12 @@ export interface DebugHooks {
   /** Testing shortcut: enough reputation and money to try every boat. */
   onTestFunds: () => void;
   onTestRescue: () => void;
+  /** Testing: show every job on the boards instead of a few. */
+  onTestShowAll: (on: boolean) => void;
   onVisuals: () => void;
 }
 
-const PRESETS: Record<string, Partial<Params>> = {
-  'Glassy calm': { waveScale: 0.12, choppiness: 0.4, windSpeed: 1, cloudCover: 0.15 },
-  'Light chop': { waveScale: 0.35, choppiness: 0.6, windSpeed: 4, cloudCover: 0.3 },
-  'Fresh breeze': { waveScale: 0.7, choppiness: 0.7, windSpeed: 8, cloudCover: 0.4 },
-  Rough: { waveScale: 1.4, choppiness: 0.85, windSpeed: 14, cloudCover: 0.8 },
-  Storm: { waveScale: 2.6, choppiness: 0.95, windSpeed: 22, cloudCover: 1 },
-};
-
-export function createDebug(h: DebugHooks): GUI {
+export function createDebug(h: DebugHooks, weather: Weather): GUI {
   const gui = new GUI({ title: 'Boat feel tuning  (H)' });
   const num = (f: GUI, key: keyof Params, min: number, max: number, step: number, name?: string, cb?: () => void) => {
     const c = f.add(P, key, min, max, step).name(name ?? key);
@@ -26,9 +21,10 @@ export function createDebug(h: DebugHooks): GUI {
   };
 
   const sea = gui.addFolder('Sea & weather');
-  const presetState = { preset: 'Fresh breeze' };
-  sea.add(presetState, 'preset', Object.keys(PRESETS)).name('Preset').onChange((k: string) => {
-    Object.assign(P, PRESETS[k]);
+  const presetState = { preset: 'Auto (changing weather)' };
+  sea.add(presetState, 'preset', ['Auto (changing weather)', ...Object.keys(PRESETS)]).name('Weather').onChange((k: string) => {
+    if (k.startsWith('Auto')) weather.setAuto();
+    else weather.setManual(k as SeaState);
     h.onSea();
     sea.controllersRecursive().forEach((c) => c.updateDisplay());
   });
@@ -97,6 +93,7 @@ export function createDebug(h: DebugHooks): GUI {
   };
   gui.add(tools, 'reset').name('Reset boat (R)');
   gui.add({ funds: () => h.onTestFunds() }, 'funds').name('Testing: rep 30 + $5000');
+  gui.add({ all: false }, 'all').name('Testing: show all jobs').onChange((v: boolean) => h.onTestShowAll(v));
   gui.add({ rescue: () => h.onTestRescue() }, 'rescue').name('Testing: trigger a rescue call');
   gui.add(tools, 'defaults').name('Restore defaults');
   gui.add(tools, 'copy').name('Copy params as JSON');

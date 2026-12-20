@@ -39,6 +39,7 @@ export interface GameHooks {
 
 export const DOCK_RADIUS = 16; // m, around a mooring point
 export const DOCK_MAX_SPEED = 1.7; // m/s (~3.3 kn) to count as "stopped"
+const BOARD_REFRESH = 120; // seconds before a harbour's board is re-dealt
 const BOARD_LEAVE = 45; // m from the port before the board closes
 
 export class Game {
@@ -67,6 +68,11 @@ export class Game {
   rescueLeft = 0; // seconds left to reach the survivors
   rng: () => number = Math.random;
   private clock = 0;
+  /** Which jobs are up on each harbour's board right now (a few at a time, refreshed every couple of minutes). */
+  private boards: Record<string, string[]> = {};
+  private boardAt: Record<string, number> = {};
+  /** Testing: list every job instead of today's few. */
+  showAll = false;
   private nextRoll = 0; // game seconds before another rescue call can come in
   /** After casting off the board stays shut until the boat has moved away. */
   private castOffHold = false;
@@ -78,6 +84,7 @@ export class Game {
   constructor(private readonly hooks: GameHooks) {
     this.save = loadSave();
     this.setBoat(boatById(this.save.boat));
+    this.refreshBoard();
   }
 
   /** Switch to one of the player's boats: tank, fuel use and the saved choice follow it. */
@@ -111,6 +118,29 @@ export class Game {
     this.save.fuel = b.fuelTankL; // boats are kept topped up in harbour
     this.setBoat(b);
     this.hooks.changed();
+  }
+
+  /** Jobs on today's board here. Georgetown lists a few; the small harbours often have nothing. */
+  refreshBoard(force = false): void {
+    const port = this.port;
+    if (!force && this.boardAt[port] !== undefined && this.clock - this.boardAt[port] < BOARD_REFRESH) return;
+    this.boardAt[port] = this.clock;
+    const pool = MISSIONS.filter((m) => missionOrigin(m) === port && this.isUnlocked(m));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const home = port === 'georgetown';
+    const n = home ? Math.min(pool.length, 1 + Math.floor(this.rng() * 3)) : this.rng() < 0.6 ? 1 : 0;
+    this.boards[port] = pool.slice(0, n).map((m) => m.id);
+  }
+
+  /** What the job board here shows. */
+  jobsHere(): Mission[] {
+    const all = MISSIONS.filter((m) => missionOrigin(m) === this.port);
+    if (this.showAll) return all;
+    const ids = this.boards[this.port] ?? [];
+    return all.filter((m) => ids.includes(m.id) && this.isUnlocked(m));
   }
 
   /** Rescue calls need the Cove 67 or a bigger boat. */
@@ -194,7 +224,7 @@ export class Game {
   }
 
   accept(id: string): void {
-    const m = this.offer?.id === id ? this.offer : MISSIONS.find((x) => x.id === id);
+    const m = this.offer?.id === id ? this.offer : this.jobsHere().find((x) => x.id === id);
     if (!m || this.phase !== 'dock' || !this.isUnlocked(m) || missionOrigin(m) !== this.port) return;
     this.mission = m;
     this.condition = 100;
@@ -237,6 +267,7 @@ export class Game {
       this.hooks.teleportHome();
       this.port = 'georgetown';
       this.phase = 'dock';
+      this.refreshBoard();
       this.rollOffer();
     } else {
       this.phase = 'free';
@@ -276,6 +307,9 @@ export class Game {
     this.hooks.teleportHome();
     this.phase = 'dock';
     this.port = 'georgetown';
+    this.boards = {};
+    this.boardAt = {};
+    this.refreshBoard(true);
     this.offer = undefined;
     this.dead = false;
     this.hooks.changed();
@@ -363,6 +397,7 @@ export class Game {
         if (p) {
           this.port = p.id;
           this.phase = 'dock';
+          this.refreshBoard();
           this.rollOffer();
           this.hooks.changed();
         }
@@ -402,6 +437,8 @@ export class Game {
     this.save.money += total;
     this.save.rep = Math.max(0, Math.min(100, this.save.rep + p.rep));
     this.save.done[m.id] = (this.save.done[m.id] ?? 0) + 1;
+    const bd = this.boards[missionOrigin(m)];
+    if (bd) this.boards[missionOrigin(m)] = bd.filter((x) => x !== m.id);
     this.save.best[m.id] = Math.max(this.save.best[m.id] ?? 0, total);
     const lines = [
       m.rescue ? `${m.load} brought safely to ${PLACES[m.to].name}` : `${m.load} delivered to ${PLACES[m.to].name}`,

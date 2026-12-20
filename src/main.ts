@@ -27,6 +27,7 @@ import { Sky } from './sky';
 import { createDebug } from './ui/debug';
 import { GameUi } from './ui/gameUi';
 import { MapView } from './ui/mapView';
+import { Weather } from './game/weather';
 import { Hud } from './ui/hud';
 
 const buildEl = document.getElementById('build');
@@ -137,6 +138,7 @@ const resetBoat = () => {
   boat.reset(0, 0, 0, simTime);
   chase.snap(boat);
 };
+const weather = new Weather(P, Math.random, (msg, st) => ui.toast(msg, st === 'Rough' || st === 'Storm' ? 'bad' : 'info'));
 gui = createDebug({
   onSea,
   onReset: resetBoat,
@@ -152,7 +154,11 @@ gui = createDebug({
     if (game.forceRescue()) ui.toast('Rescue call added to the job board', 'good');
     else ui.toast('Moor at a harbour first (job board open), then press the button', 'bad');
   },
-});
+  onTestShowAll: (on) => {
+    game.showAll = on;
+    ui.rebuild();
+  },
+}, weather);
 gui.close();
 resetBoat();
 onSea();
@@ -185,6 +191,7 @@ function frame(now: number): void {
   last = now;
   if (started) {
     simTime += dt * P.waveSpeed;
+    if (weather.update(dt)) onSea();
 
     for (const code of input.takePressed()) {
       if (code === 'KeyR') { if (game.phase !== 'sailing' && game.phase !== 'result') resetBoat(); }

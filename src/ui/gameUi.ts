@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DOCK_MAX_SPEED, type Game } from '../game/game';
 import { BOATS } from '../data/boats';
-import { FUEL_PRICE, MISSIONS, PLACES, missionDistance, missionOrigin, nextUnlock, rankFor, UNLOCKS } from '../game/missions';
+import { FUEL_PRICE, PLACES, missionDistance, nextUnlock, rankFor, UNLOCKS } from '../game/missions';
 
 const $ = (id: string) => document.getElementById(id)!;
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -48,7 +48,7 @@ export class GameUi {
     const g = this.game;
     const here = PLACES[g.port];
     const home = g.port === 'georgetown';
-    const list = [...(g.offer ? [g.offer] : []), ...MISSIONS.filter((m) => missionOrigin(m) === g.port)];
+    const list = [...(g.offer ? [g.offer] : []), ...g.jobsHere()];
     const rows = list.map((m) => {
       const locked = !g.isUnlocked(m);
       const dist = Math.round(missionDistance(m));
@@ -103,7 +103,7 @@ export class GameUi {
       </div>
       ${home ? `<h2 style="margin-top:12px">Your boats</h2><div class="jobs">${fleet}</div>` : ''}
       <h2 style="margin-top:12px">${home ? 'Jobs' : `Jobs at ${here.name}`}</h2>
-      <div class="jobs">${rows || '<span class="sub">Nothing to haul here today. Try Georgetown, or come back later.</span>'}</div>
+      <div class="jobs">${rows || '<span class="sub">Nothing to haul right now. Take a spin and come back in a couple of minutes: new jobs come in all the time.</span>'}</div>
       <div class="rowflex"><button class="linkbtn" id="newgame">Start a new game (erase progress)</button><button class="btn alt" id="castoff">Cast off, no job</button></div>`;
     $('boardcard').querySelectorAll<HTMLButtonElement>('[data-job]').forEach((b) => b.addEventListener('click', () => g.accept(b.dataset.job!)));
     $('boardcard').querySelectorAll<HTMLButtonElement>('[data-boat]').forEach((b) =>
