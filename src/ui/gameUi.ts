@@ -148,7 +148,7 @@ export class GameUi {
     obj.classList.toggle('show', sailing || free);
     if (sailing || free) {
       const m = g.mission;
-      $('objttl').textContent = sailing ? m!.title : 'Free sailing: Georgetown is home';
+      $('objttl').textContent = sailing ? m!.title : 'Free sailing';
       $('objdist').textContent = g.distance >= 1000 ? (g.distance / 1000).toFixed(2) + ' km' : Math.round(g.distance) + ' m';
       // arrow: bearing relative to the boat's heading is applied by the caller through `arrowDeg`
       $('arrow').style.transform = `rotate(${this.arrowDeg.toFixed(0)}deg)`;
