@@ -325,6 +325,23 @@ export class Game {
     }
   }
 
+  private nextCollision = 0;
+  /** Hit another boat at `speed` m/s: a repair bill, a dent in your name and a shaken load. */
+  collision(speed: number): void {
+    if (speed < 0.8 || this.clock < this.nextCollision) return;
+    this.nextCollision = this.clock + 3;
+    const bill = Math.min(Math.round(this.save.money), Math.round(Math.min(300, 8 + 11 * speed)));
+    this.save.money -= bill;
+    if (speed > 3) this.save.rep = Math.max(0, this.save.rep - 1);
+    let msg = `Collision! Repair bill $${bill}`;
+    if (this.loaded && this.mission) {
+      this.condition = Math.max(0, this.condition - this.mission.fragility * speed * 3);
+      msg += `, ${this.mission.load} shaken up`;
+    }
+    this.persist();
+    this.hooks.toast(msg, 'bad');
+  }
+
   private scrapeToast = 0;
   /** The keel is dragging over a shallow bank (k 0..1). */
   scrape(k: number, speed: number, dt: number): void {

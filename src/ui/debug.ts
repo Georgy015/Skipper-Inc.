@@ -8,6 +8,8 @@ export interface DebugHooks {
   /** Testing shortcut: enough reputation and money to try every boat. */
   onTestFunds: () => void;
   onTestRescue: () => void;
+  onTestTraffic: (on: boolean) => void;
+  onTestBoatAhead: () => void;
   /** Testing: show every job on the boards instead of a few. */
   onTestShowAll: (on: boolean) => void;
   onVisuals: () => void;
@@ -94,6 +96,8 @@ export function createDebug(h: DebugHooks, weather: Weather): GUI {
   gui.add(tools, 'reset').name('Reset boat (R)');
   gui.add({ funds: () => h.onTestFunds() }, 'funds').name('Testing: rep 30 + $5000');
   gui.add({ all: false }, 'all').name('Testing: show all jobs').onChange((v: boolean) => h.onTestShowAll(v));
+  gui.add({ t: true }, 't').name('Sea traffic').onChange((v: boolean) => h.onTestTraffic(v));
+  gui.add({ ahead: () => h.onTestBoatAhead() }, 'ahead').name('Testing: boat crossing ahead');
   gui.add({ rescue: () => h.onTestRescue() }, 'rescue').name('Testing: trigger a rescue call');
   gui.add(tools, 'defaults').name('Restore defaults');
   gui.add(tools, 'copy').name('Copy params as JSON');

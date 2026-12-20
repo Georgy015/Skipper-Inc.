@@ -28,6 +28,7 @@ import { createDebug } from './ui/debug';
 import { GameUi } from './ui/gameUi';
 import { MapView } from './ui/mapView';
 import { Weather } from './game/weather';
+import { Traffic } from './fx/traffic';
 import { Hud } from './ui/hud';
 
 const buildEl = document.getElementById('build');
@@ -50,6 +51,9 @@ ocean.setBed(world.bedTexture, BED_BOX.x0, BED_BOX.z0, BED_BOX.x1, BED_BOX.z1);
 scene.add(sky.group, ocean.group, world.group);
 const birds = buildBirds(Object.values(PLACES).map((p) => p.dock), world.perches);
 scene.add(birds.group);
+const traffic = new Traffic();
+scene.add(traffic.group);
+void traffic.start();
 
 const sunDir = new THREE.Vector3(...SUN_DIR).normalize();
 const sun = new THREE.DirectionalLight(0xfff0d0, 3.4);
@@ -154,6 +158,14 @@ gui = createDebug({
     if (game.forceRescue()) ui.toast('Rescue call added to the job board', 'good');
     else ui.toast('Moor at a harbour first (job board open), then press the button', 'bad');
   },
+  onTestTraffic: (on) => {
+    traffic.enabled = on;
+    if (!on) for (const c of traffic.group.children) c.visible = false;
+  },
+  onTestBoatAhead: () => {
+    if (traffic.placeAhead(boat.pos.x, boat.pos.z, boat.heading)) ui.toast('A boat is crossing right ahead', 'info');
+    else ui.toast('Traffic boats are still loading', 'bad');
+  },
   onTestShowAll: (on) => {
     game.showAll = on;
     ui.rebuild();
@@ -209,6 +221,9 @@ function frame(now: number): void {
     const heading = fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
     const contact = world.collide(boat.pos, boat.vel, heading, dt, boatVisual.spec.fit);
     if (contact.impact > 0) game.impact(contact.impact);
+    traffic.update(dt, simTime, boat.pos.x, boat.pos.z);
+    const crash = game.phase === 'dock' ? 0 : traffic.collide(boat.pos, boat.vel, heading, boatVisual.spec.fit);
+    if (crash > 0) game.collision(crash);
     game.scrape(contact.scrape, Math.hypot(boat.vel.x, boat.vel.z), dt);
     game.update(dt, { x: boat.pos.x, z: boat.pos.z, speed: Math.hypot(boat.vel.x, boat.vel.z), throttle: boat.throttle, slam: boat.slam, comfort: boat.comfort });
     ui.arrowDeg = (((game.bearing - boat.heading) * 180) / Math.PI);
@@ -257,4 +272,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, get boatVisual() { return boatVisual; }, ocean, chase, game, world, birds, putBoat, boatById };
+(window as unknown as { __skipper: unknown }).__skipper = { traffic, boat, P, input, onSea, onVisuals, get boatVisual() { return boatVisual; }, ocean, chase, game, world, birds, putBoat, boatById };

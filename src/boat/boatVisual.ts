@@ -7,7 +7,7 @@ import { SkipperRig, type SkipperSeat } from './skipperPose';
 import { CHARACTERS } from '../data/characters';
 
 /** Some hosts (e.g. the preview page) cannot serve .glb: the hosted build ships base64 text copies. */
-async function loadGltf(path: string) {
+export async function loadGltf(path: string) {
   const loader = new GLTFLoader();
   if (import.meta.env.VITE_MODEL_B64 === '1') {
     const text = (await (await fetch(import.meta.env.BASE_URL + path + '.b64.txt')).text()).trim();
@@ -265,7 +265,7 @@ const sstep = (a: number, b: number, x: number) => {
 };
 
 /** Re-paints the boat and reshapes the bow so it has its own silhouette and colours. */
-function applyDesign(model: THREE.Object3D, d: Design, moving: (THREE.Object3D | undefined)[]): void {
+export function applyDesign(model: THREE.Object3D, d: Design, moving: (THREE.Object3D | undefined)[]): void {
   model.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
   const toModel = new THREE.Matrix4();
