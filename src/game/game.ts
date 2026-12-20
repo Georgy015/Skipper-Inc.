@@ -1,5 +1,5 @@
 import {
-  FUEL_PRICE, MISSIONS, PLACES, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance,
+  FUEL_PRICE, MISSIONS, PLACES, PORTS_WITH_BOARD, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance, missionOrigin,
   payoutFor, type Mission, type Payout, type Place,
 } from './missions';
 import { boatById, type BoatSpec } from '../data/boats';
@@ -38,7 +38,7 @@ export interface GameHooks {
 
 export const DOCK_RADIUS = 16; // m, around a mooring point
 export const DOCK_MAX_SPEED = 1.7; // m/s (~3.3 kn) to count as "stopped"
-const BOARD_LEAVE = 45; // m from Georgetown before the board closes
+const BOARD_LEAVE = 45; // m from the port before the board closes
 
 export class Game {
   save: SaveData;
@@ -57,6 +57,10 @@ export class Game {
   distance = 0;
   bearing = 0; // radians, world heading from the boat to the target (0 = north)
   inZone = false;
+  /** The harbour the boat is moored at (job board and refuelling apply there). */
+  port = 'georgetown';
+  /** After casting off the board stays shut until the boat has moved away. */
+  private castOffHold = false;
 
   /** Tank size and fuel appetite of the boat in use (set by setBoat). */
   tank = 24;
@@ -119,7 +123,8 @@ export class Game {
 
   /** Litres a round trip needs at a sensible cruise (about 75 % lever), rounded up. */
   fuelEstimate(m: Mission): number {
-    const secs = (missionDistance(m) * 2) / 5.0;
+    const back = distanceBetween(PLACES[m.to].dock, PLACES.georgetown.dock);
+    const secs = (missionDistance(m) + back) / 5.0;
     return Math.ceil((fuelRateLPerMin(0.75) * this.fuelBurn * secs) / 60);
   }
 
@@ -146,7 +151,7 @@ export class Game {
 
   accept(id: string): void {
     const m = MISSIONS.find((x) => x.id === id);
-    if (!m || this.phase !== 'dock' || !this.isUnlocked(m)) return;
+    if (!m || this.phase !== 'dock' || !this.isUnlocked(m) || missionOrigin(m) !== this.port) return;
     this.mission = m;
     this.condition = 100;
     this.elapsed = 0;
@@ -160,6 +165,7 @@ export class Game {
   /** Leave the board without taking a job. */
   castOff(): void {
     if (this.phase === 'dock') {
+      this.castOffHold = true;
       this.phase = 'free';
       this.hooks.changed();
     }
@@ -173,6 +179,7 @@ export class Game {
     this.target = PLACES.georgetown;
     if (towed) {
       this.hooks.teleportHome();
+      this.port = 'georgetown';
       this.phase = 'dock';
     } else {
       this.phase = 'free';
@@ -211,6 +218,7 @@ export class Game {
     this.target = PLACES.georgetown;
     this.hooks.teleportHome();
     this.phase = 'dock';
+    this.port = 'georgetown';
     this.dead = false;
     this.hooks.changed();
   }
@@ -243,7 +251,7 @@ export class Game {
     const t = this.target.dock;
     this.distance = distanceBetween(b, t);
     this.bearing = Math.atan2(t.x - b.x, -(t.z - b.z));
-    const home = distanceBetween(b, PLACES.georgetown.dock);
+    const here = distanceBetween(b, PLACES[this.port].dock);
     this.inZone = this.distance < DOCK_RADIUS;
 
     // fuel
@@ -273,10 +281,17 @@ export class Game {
       if (this.inZone && b.speed < DOCK_MAX_SPEED) this.unload += dt;
       else this.unload = Math.max(0, this.unload - dt * 2);
       if (this.unload >= m.unloadSec) this.complete(m);
-    } else if (this.phase === 'free' && home < DOCK_RADIUS && b.speed < DOCK_MAX_SPEED) {
-      this.phase = 'dock';
-      this.hooks.changed();
-    } else if (this.phase === 'dock' && home > BOARD_LEAVE) {
+    } else if (this.phase === 'free') {
+      if (this.castOffHold && (here > BOARD_LEAVE || b.speed > 2.5)) this.castOffHold = false;
+      if (!this.castOffHold && b.speed < DOCK_MAX_SPEED) {
+        const p = PORTS_WITH_BOARD.find((q) => distanceBetween(b, q.dock) < DOCK_RADIUS);
+        if (p) {
+          this.port = p.id;
+          this.phase = 'dock';
+          this.hooks.changed();
+        }
+      }
+    } else if (this.phase === 'dock' && here > BOARD_LEAVE) {
       this.phase = 'free';
       this.hooks.changed();
     }

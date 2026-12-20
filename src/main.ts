@@ -26,6 +26,7 @@ import { DEFAULTS, P } from './params';
 import { Sky } from './sky';
 import { createDebug } from './ui/debug';
 import { GameUi } from './ui/gameUi';
+import { MapView } from './ui/mapView';
 import { Hud } from './ui/hud';
 
 const buildEl = document.getElementById('build');
@@ -108,6 +109,7 @@ const game = new Game({
   changed: () => ui?.rebuild(),
 });
 ui = new GameUi(game);
+const mapView = new MapView(game);
 putBoat(boatById(game.save.boat));
 const audio = new EngineAudio();
 
@@ -184,7 +186,9 @@ function frame(now: number): void {
       if (code === 'KeyR') { if (game.phase !== 'sailing' && game.phase !== 'result') resetBoat(); }
       else if (code === 'KeyT') game.callTow();
       else if (code === 'Space' || code === 'KeyX') boat.throttle = 0;
-      else if (code === 'KeyM') audio.toggleMute();
+      else if (code === 'KeyN') audio.toggleMute();
+      else if (code === 'KeyM') mapView.toggle();
+      else if (code === 'Escape') { if (mapView.open) mapView.toggle(false); else if (game.phase === 'dock') game.castOff(); }
       else if (code === 'KeyH') document.querySelector('.lil-gui.autoPlace')?.classList.toggle('hidden-gui');
     }
     // no fuel, no thrust: the lever drops to idle and the engine stays dead
@@ -200,6 +204,7 @@ function frame(now: number): void {
     world.showMarker(game.phase === 'sailing' || game.phase === 'free' ? game.target : undefined);
     world.update(simTime, boat.pos.x, boat.pos.z);
     birds.update(dt, simTime, boat.pos.x, boat.pos.z, Math.hypot(boat.vel.x, boat.vel.z));
+    mapView.update(boat.pos.x, boat.pos.z, boat.heading);
     input.relaxLook(dt);
   }
 

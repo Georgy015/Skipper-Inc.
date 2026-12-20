@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DOCK_MAX_SPEED, type Game } from '../game/game';
 import { BOATS } from '../data/boats';
-import { FUEL_PRICE, MISSIONS, PLACES, missionDistance, nextUnlock, rankFor, UNLOCKS } from '../game/missions';
+import { FUEL_PRICE, MISSIONS, PLACES, missionDistance, missionOrigin, nextUnlock, rankFor, UNLOCKS } from '../game/missions';
 
 const $ = (id: string) => document.getElementById(id)!;
 const money = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -46,7 +46,9 @@ export class GameUi {
 
   private buildBoard(): void {
     const g = this.game;
-    const rows = MISSIONS.map((m) => {
+    const here = PLACES[g.port];
+    const home = g.port === 'georgetown';
+    const rows = MISSIONS.filter((m) => missionOrigin(m) === g.port).map((m) => {
       const locked = !g.isUnlocked(m);
       const dist = Math.round(missionDistance(m));
       const fuelNeed = g.fuelEstimate(m);
@@ -59,7 +61,7 @@ export class GameUi {
         <span class="jm">${dist} m out &middot; ${m.load}${done}${warn}</span>
       </button>`;
     }).join('');
-    const fleet = BOATS.map((b) => {
+    const fleet = !home ? '' : BOATS.map((b) => {
       const owned = g.ownsBoat(b.id);
       const current = g.save.boat === b.id;
       const canBuy = !owned && g.rep >= b.reputationRequired;
@@ -83,16 +85,16 @@ export class GameUi {
     const full = cost <= 0;
     const nu = nextUnlock(g.rep);
     $('boardcard').innerHTML = `
-      <h1>Georgetown Harbour</h1>
+      <h1>${here.name}${home ? ' Harbour' : ''}</h1>
       <h2>${rankFor(g.rep)} &middot; ${money(g.money)} &middot; Fuel ${g.fuel.toFixed(1)} / ${g.tank} L${nu ? ` &middot; next boat: ${nu.name} at ${nu.rep} rep` : ''}</h2>
       <div class="rowflex" style="margin-top:0">
         <button class="btn alt" id="refuelbtn" ${full ? 'disabled' : ''}>${full ? 'Tank full' : `Refuel ${money(cost)}`}</button>
-        <span class="sub">Fuel $${FUEL_PRICE.toFixed(2)}/L. Pick a job, load up, and head for the marker.</span>
+        <button class="btn" id="castoff2">Cast off, no job</button>
+        <span class="sub">Fuel $${FUEL_PRICE.toFixed(2)}/L. Pick a job and head for the marker, or just sail around (Esc).</span>
       </div>
-      <h2 style="margin-top:12px">Your boats</h2>
-      <div class="jobs">${fleet}</div>
-      <h2 style="margin-top:12px">Jobs</h2>
-      <div class="jobs">${rows}</div>
+      ${home ? `<h2 style="margin-top:12px">Your boats</h2><div class="jobs">${fleet}</div>` : ''}
+      <h2 style="margin-top:12px">${home ? 'Jobs' : `Jobs at ${here.name}`}</h2>
+      <div class="jobs">${rows || '<span class="sub">Nothing to haul here today. Try Georgetown, or come back later.</span>'}</div>
       <div class="rowflex"><button class="linkbtn" id="newgame">Start a new game (erase progress)</button><button class="btn alt" id="castoff">Cast off, no job</button></div>`;
     $('boardcard').querySelectorAll<HTMLButtonElement>('[data-job]').forEach((b) => b.addEventListener('click', () => g.accept(b.dataset.job!)));
     $('boardcard').querySelectorAll<HTMLButtonElement>('[data-boat]').forEach((b) =>
@@ -104,6 +106,7 @@ export class GameUi {
     );
     $('refuelbtn').addEventListener('click', () => g.refuel());
     $('castoff').addEventListener('click', () => g.castOff());
+    $('castoff2').addEventListener('click', () => g.castOff());
     $('newgame').addEventListener('click', () => {
       if (confirm('Erase all progress and start over?')) g.resetProgress();
     });
@@ -145,7 +148,7 @@ export class GameUi {
     obj.classList.toggle('show', sailing || free);
     if (sailing || free) {
       const m = g.mission;
-      $('objttl').textContent = sailing ? m!.title : 'Return to Georgetown';
+      $('objttl').textContent = sailing ? m!.title : 'Free sailing: Georgetown is home';
       $('objdist').textContent = g.distance >= 1000 ? (g.distance / 1000).toFixed(2) + ' km' : Math.round(g.distance) + ' m';
       // arrow: bearing relative to the boat's heading is applied by the caller through `arrowDeg`
       $('arrow').style.transform = `rotate(${this.arrowDeg.toFixed(0)}deg)`;
@@ -166,7 +169,7 @@ export class GameUi {
         ? 'Out of fuel! A tow boat is on its way...'
         : sailing
           ? g.inZone ? (slow ? 'Hold still while unloading...' : 'Slow down and hold still at the buoys') : `Head for ${PLACES[m!.to].name}`
-          : g.inZone ? 'Slow down to moor' : 'Slow down inside the buoys to open the job board';
+          : g.inZone ? 'Slow down to moor' : 'Slow down inside a harbour\'s buoys to open its job board (map: M)';
     }
 
     // floating label over the marker

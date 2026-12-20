@@ -80,6 +80,15 @@
   .big { font-family:'Lilita One',sans-serif; font-size:44px; }
   .big.pos { color:#1b8f55; } .big.neg { color:#c0262d; }
   .linkbtn { background:none; border:0; color:var(--navy); opacity:.6; font:inherit; font-size:12px; font-weight:700; text-decoration:underline; cursor:pointer; }
+  #mapbtn { position:fixed; right:16px; bottom:16px; z-index:4; display:flex; align-items:center; gap:8px; }
+  #mapbtn kbd { font-family:Nunito,sans-serif; }
+  #mapm { z-index:9; }
+  #mapcard { max-width:min(1140px,98vw); padding:12px 14px; }
+  #mapcard .rowflex { margin:0 0 8px; }
+  #mapcanvas { display:block; border:3px solid var(--navy); border-radius:12px; margin:0 auto; background:#12468f; }
+  .legend { font-size:12px; font-weight:800; display:flex; gap:14px; flex-wrap:wrap; margin-top:8px; align-items:center; }
+  .legend i { display:inline-block; width:12px; height:12px; border:2px solid var(--navy); border-radius:50%; vertical-align:-2px; margin-right:4px; }
+  .legend i.d { border-radius:2px; transform:rotate(45deg); }
   .hidden-gui { display:none !important; }
   .lil-gui.autoPlace { top:10px !important; right:10px !important; max-height:calc(100vh - 20px); overflow:auto; }
   @media (max-width:760px) { #help { display:none; } #side { width:150px; } #stats { width:170px; } }
@@ -124,13 +133,19 @@
 </div>
 <div id="marker"><span class="tag" id="markertag"></span></div>
 <div id="toasts"></div>
+<button id="mapbtn" class="btn" title="Open the map">Map <kbd>M</kbd></button>
+<div id="mapm" class="modal"><div class="card" id="mapcard">
+  <div class="rowflex"><h1 style="margin:0">Chart of the islands</h1><button class="btn alt" id="mapclose">Close <kbd>Esc</kbd></button></div>
+  <canvas id="mapcanvas"></canvas>
+  <div class="legend"><span><i style="background:#ffc42e"></i>Home port</span><span><i style="background:#ff6b2c"></i>Harbour with jobs</span><span><i class="d" style="background:#fff"></i>Dive / fishing site</span><span style="color:#d62828">&#9650; Your boat</span><span>Dashed line: route to your destination</span></div>
+</div></div>
 <div id="board" class="modal"><div class="card" id="boardcard"></div></div>
 <div id="resultm" class="modal"><div class="card" id="resultcard"></div></div>
 
 <div id="help" class="hud panel">
   <kbd>W</kbd> hold to speed up, release to ease off &nbsp; <kbd>S</kbd> slow / reverse<br>
   <kbd>A</kbd>/<kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> idle &nbsp; <kbd>T</kbd> tow ($60)<br>
-  Drag to look around &nbsp; <kbd>M</kbd> mute &nbsp; <kbd>H</kbd> tuning panel
+  Drag to look around &nbsp; <kbd>M</kbd> map &nbsp; <kbd>N</kbd> mute &nbsp; <kbd>H</kbd> tuning panel
 </div>
 
 <div id="start"><span class="title panel" style="color:#fff">Click or press any key to take the helm</span></div>

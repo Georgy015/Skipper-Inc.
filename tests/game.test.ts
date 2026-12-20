@@ -98,3 +98,24 @@ describe('mission flow', () => {
     expect(g.money).toBeLessThan(m0);
   });
 });
+
+describe('other ports', () => {
+  it('docking at Palm Cay shows its own jobs; castOff keeps the board shut until you move away', () => {
+    const { g } = mk();
+    g.castOff();
+    expect(g.phase).toBe('free');
+    g.update(0.1, at(0, 0)); // still moored at Georgetown, but cast off: no board
+    expect(g.phase).toBe('free');
+    g.update(0.1, { ...at(0, 0), speed: 4 }); // under way
+    const d = PLACES.palm.dock;
+    g.update(0.1, at(d.x, d.z));
+    expect(g.phase).toBe('dock');
+    expect(g.port).toBe('palm');
+    g.save.rep = 10;
+    g.accept('fishermen'); // Georgetown job: not offered here
+    expect(g.phase).toBe('dock');
+    g.accept('palm_catch');
+    expect(g.phase).toBe('sailing');
+    expect(g.target.id).toBe('georgetown');
+  });
+});
