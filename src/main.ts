@@ -8,7 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { EngineAudio } from './audio';
 import { BoatVisual } from './boat/boatVisual';
-import { SKIPPER_13 } from './data/boats';
+import { boatById, type BoatSpec } from './data/boats';
 import { BoatPhysics } from './boat/physics';
 import { ChaseCamera } from './camera';
 import { Wake } from './fx/wake';
@@ -22,7 +22,7 @@ import { Input } from './input';
 import { Ocean } from './ocean/ocean';
 import { updateWaves } from './ocean/waves';
 import { SUN_DIR } from './palette';
-import { P } from './params';
+import { DEFAULTS, P } from './params';
 import { Sky } from './sky';
 import { createDebug } from './ui/debug';
 import { GameUi } from './ui/gameUi';
@@ -62,15 +62,30 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 let envTarget: THREE.WebGLRenderTarget | null = null;
 
 const boat = new BoatPhysics();
-const boatVisual = new BoatVisual(SKIPPER_13);
-const boatMesh = boatVisual.root;
-scene.add(boatMesh);
-void boatVisual.load().then(() => boatMesh.traverse((o) => {
-  const m = o as THREE.Mesh;
-  if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; }
-}));
+let boatVisual: BoatVisual;
+let boatMesh: THREE.Object3D;
+let hullSent = false;
+let gui: ReturnType<typeof createDebug> | undefined;
 const wake = new Wake({ halfLength: 2.0, halfBeam: 0.7, sternZ: 2.05 });
 scene.add(wake.points);
+
+/** Put another boat in the water: model, physics hull, tuning, wake outline and ocean cut-out. */
+const putBoat = (spec: BoatSpec) => {
+  if (boatMesh) scene.remove(boatMesh);
+  boatVisual = new BoatVisual(spec);
+  boatMesh = boatVisual.root;
+  scene.add(boatMesh);
+  void boatVisual.load().then(() => boatMesh.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; }
+  }));
+  boat.setHull(spec);
+  Object.assign(P, DEFAULTS, spec.tune, { waveScale: P.waveScale, choppiness: P.choppiness, waveSpeed: P.waveSpeed, windDir: P.windDir, windSpeed: P.windSpeed, cloudCover: P.cloudCover, exposure: P.exposure, bloom: P.bloom });
+  wake.setHull(spec.wake);
+  ocean.setHull(undefined);
+  hullSent = false;
+  gui?.controllersRecursive().forEach((c) => c.updateDisplay());
+};
 
 const chase = new ChaseCamera(innerWidth / innerHeight);
 const input = new Input(canvas);
@@ -86,12 +101,14 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const hud = new Hud();
 let ui: GameUi;
-const game = new Game(SKIPPER_13.fuelTankL, {
+const game = new Game({
   toast: (m, k) => ui?.toast(m, k),
   teleportHome: () => resetBoat(),
+  switchBoat: (b) => { putBoat(b); resetBoat(); },
   changed: () => ui?.rebuild(),
 });
 ui = new GameUi(game);
+putBoat(boatById(game.save.boat));
 const audio = new EngineAudio();
 
 let simTime = 0;
@@ -118,7 +135,8 @@ const resetBoat = () => {
   boat.reset(0, 0, 0, simTime);
   chase.snap(boat);
 };
-createDebug({ onSea, onReset: resetBoat, onVisuals }).close();
+gui = createDebug({ onSea, onReset: resetBoat, onVisuals });
+gui.close();
 resetBoat();
 onSea();
 
@@ -144,7 +162,6 @@ const fwd = new THREE.Vector3();
 const right = new THREE.Vector3();
 let last = performance.now();
 let hudTimer = 0;
-let hullSent = false;
 
 function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -164,7 +181,7 @@ function frame(now: number): void {
     boat.control(dt, game.engineOk ? input.throttleDir : 0, input.steerTarget);
     boat.step(dt, simTime);
     const heading = fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
-    const contact = world.collide(boat.pos, boat.vel, heading, dt);
+    const contact = world.collide(boat.pos, boat.vel, heading, dt, boatVisual.spec.fit);
     if (contact.impact > 0) game.impact(contact.impact);
     game.scrape(contact.scrape, Math.hypot(boat.vel.x, boat.vel.z), dt);
     game.update(dt, { x: boat.pos.x, z: boat.pos.z, speed: Math.hypot(boat.vel.x, boat.vel.z), throttle: boat.throttle, slam: boat.slam, comfort: boat.comfort });
@@ -213,4 +230,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, boatVisual, ocean, chase, game, world, birds };
+(window as unknown as { __skipper: unknown }).__skipper = { boat, P, input, onSea, onVisuals, get boatVisual() { return boatVisual; }, ocean, chase, game, world, birds, putBoat, boatById };

@@ -5,6 +5,8 @@ export interface SkipperSeat {
   pose: 'seated' | 'standing';
   /** Seated: boat-frame position of the hips (x right, y up, z back). Standing: where the feet are. */
   hips: { x: number; y: number; z: number };
+  /** How the wheel is mounted: lying flat (skiff) or standing upright facing the driver (cruiser). */
+  wheelPlane?: 'flat' | 'upright';
   /** Direction he faces, as a turn from the bow (0 = bow, PI = stern). */
   yaw: number;
   /** Seated: how far in front of the hips the feet rest, and the deck height under them (boat frame). */
@@ -91,14 +93,20 @@ export class SkipperRig {
   private setupGrips(wheel: THREE.Object3D): void {
     this.boatRoot.updateWorldMatrix(true, true);
     const c = wheel.getWorldPosition(new THREE.Vector3());
-    const R = 0.2; // wrist ring: the palm then lands on the 0.185 m rim
-    // angle measured from the rim point nearest the skipper (towards the stern)
-    const pt = (deg: number) => {
+    const q = this.boatRoot.getWorldQuaternion(new THREE.Quaternion());
+    const upright = this.seat.wheelPlane === 'upright';
+    // hand positions are wrist positions, a little outside the rim so the palm lands on it
+    const flat = (deg: number) => {
       const a = (deg * Math.PI) / 180;
-      const world = c.clone().add(new THREE.Vector3(Math.sin(a) * R, -0.02, Math.cos(a) * R).applyQuaternion(this.boatRoot.getWorldQuaternion(new THREE.Quaternion())));
-      return wheel.worldToLocal(world);
+      return new THREE.Vector3(Math.sin(a) * 0.2, -0.02, Math.cos(a) * 0.2);
     };
-    this.grip = { l: pt(-62), r: pt(38) };
+    // upright wheel: angle measured in the wheel's own plane, 0 = three o'clock (starboard), 90 = twelve
+    const face = (deg: number) => {
+      const a = (deg * Math.PI) / 180;
+      return new THREE.Vector3(Math.cos(a) * 0.23, Math.sin(a) * 0.23 - 0.03, 0.08);
+    };
+    const pt = (off: THREE.Vector3) => wheel.worldToLocal(c.clone().add(off.applyQuaternion(q)));
+    this.grip = upright ? { l: pt(face(150)), r: pt(face(30)) } : { l: pt(flat(-62)), r: pt(flat(38)) };
   }
 
   /** Call every frame after the animation mixer. `steer` is -1..1 (+ = right turn), `speed01` 0..1. */
@@ -113,7 +121,7 @@ export class SkipperRig {
     this.lean += (target - this.lean) * Math.min(1, dt * 3);
     const leanRad = this.lean * THREE.MathUtils.degToRad(6);
 
-    if (this.seat.pose === 'seated') {
+    {
       // upper body: lean forward a touch and roll into the turn, spread over the spine
       const forward = [['Spine', 0.04], ['Chest', 0.06], ['UpperChest', 0.05]] as const;
       for (const [n, f] of forward) {

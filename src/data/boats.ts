@@ -1,4 +1,5 @@
 import type { SkipperSeat } from '../boat/skipperPose';
+import type { Params } from '../params';
 
 /**
  * Boat catalogue (data-driven). Only boat #1 exists so far; economy fields are placeholders
@@ -14,7 +15,21 @@ export interface BoatSpec {
   modelYaw: number;
   /** Model-space point that is the physics centre of mass (origin sits on the resting waterline). */
   comInModel: [number, number, number];
-  nodes: { wheel: string; outboard: string; propeller: string };
+  nodes: { wheel: string; outboard?: string; propeller: string; rudder?: string };
+  /** Hull used by the physics: buoyancy points (x, z) at height y (boat frame, origin = centre of mass). */
+  hull: { y: number; points: [number, number][]; sternY: number; sternZ: number; liftZ: number };
+  /** Overrides of the tuning parameters (mass, power, drag...) while this boat is in use. */
+  tune: Partial<Params>;
+  /** How the hull meets the seabed and rocks. */
+  fit: { ahead: number; astern: number; extraDraft: number; margin: number };
+  /** Wake outline. */
+  wake: { halfLength: number; halfBeam: number; sternZ: number };
+  /** Keep waves out of an open hull (small open boats only). */
+  openHull: boolean;
+  /** Wheel rotation at full lock, radians. */
+  wheelLock: number;
+  /** Local axis the wheel spins about (y = flat wheel, x = upright wheel facing aft). */
+  wheelAxis: 'x' | 'y';
   /** Our own look: livery colours and a hull-shape warp so the boat is not a copy of any real model. */
   design?: {
     hullColor: string; // replaces the 'Atlantic' hull paint
@@ -32,6 +47,8 @@ export interface BoatSpec {
   reputationRequired: number;
   passengers: number;
   fuelTankL: number;
+  /** Fuel use compared with the skiff (1 = same). */
+  fuelBurn: number;
 }
 
 export const SKIPPER_13: BoatSpec = {
@@ -43,6 +60,13 @@ export const SKIPPER_13: BoatSpec = {
   modelYaw: Math.PI / 2,
   comInModel: [-0.1, 0.12, 0],
   nodes: { wheel: 'Wheel', outboard: 'Outboard', propeller: 'Propeller' },
+  hull: { y: -0.33, points: [[-0.5, -1.7], [0.5, -1.7], [-0.68, -0.6], [0.68, -0.6], [-0.7, 0.6], [0.7, 0.6], [-0.6, 1.7], [0.6, 1.7]], sternY: -0.4, sternZ: 2.05, liftZ: -0.5 },
+  tune: {},
+  fit: { ahead: 1.9, astern: 1.8, extraDraft: 0, margin: 1.5 },
+  wake: { halfLength: 2.0, halfBeam: 0.7, sternZ: 2.05 },
+  openHull: true,
+  wheelLock: 2.6,
+  wheelAxis: 'y',
   design: { hullColor: '#d9531e', cowlColor: '#16424a', bowStretch: 1.1, bowNarrow: 0.28, bowSheer: 0.12 },
   skipper: { pose: 'seated', hips: { x: 0.14, y: 0.3, z: 0.8 }, yaw: 0, footReach: 0.35, feetY: 0.0 },
   passengerSeats: [
@@ -53,4 +77,52 @@ export const SKIPPER_13: BoatSpec = {
   reputationRequired: 0,
   passengers: 4,
   fuelTankL: 24,
+  fuelBurn: 1,
 };
+
+/**
+ * Cove 67: compact cabin cruiser for the longer jobs. Model axes: +X bow, y up, origin on the waterline.
+ * Heavier, slower to answer the helm, steadier in a chop and thirstier than the skiff.
+ */
+export const COVE_67: BoatSpec = {
+  id: 'cove67',
+  name: 'Cove 67',
+  model: 'models/cove67.glb',
+  lengthM: 7.5,
+  beamM: 2.54,
+  modelYaw: Math.PI / 2,
+  comInModel: [-0.3, 0.3, 0],
+  nodes: { wheel: 'Wheel', propeller: 'Propeller', rudder: 'Rudder' },
+  hull: {
+    y: -0.65,
+    points: [[-0.8, -2.6], [0.8, -2.6], [-1.05, -0.9], [1.05, -0.9], [-1.1, 1.0], [1.1, 1.0], [-0.9, 2.8], [0.9, 2.8]],
+    sternY: -0.7,
+    sternZ: 2.9,
+    liftZ: -0.8,
+  },
+  tune: {
+    mass: 3300, buoyK: 14500, buoyDamp: 2600, inertiaRoll: 9500, inertiaPitch: 36000, inertiaYaw: 31000, angDamp: 3600,
+    enginePower: 8800, maxSteerDeg: 28, throttleRate: 0.4, throttleReturn: 0.15, steerRate: 1.2, steerReturn: 1.6,
+    dragLin: 330, dragQuad: 50, hullSpeed: 3.6, humpGain: 0.8, planeStart: 10, planeFull: 16, planeDragCut: 0.35, planeLift: 0.38,
+    latDragLin: 4200, latDragQuad: 2600, yawDamp: 26000, rudderGain: 20, heel: 3000, windage: 2, rightingK: 900000,
+    camDist: 12, camHeight: 4.6,
+  },
+  fit: { ahead: 3.2, astern: 3.0, extraDraft: 0.4, margin: 2.4 },
+  wake: { halfLength: 3.2, halfBeam: 1.1, sternZ: 2.9 },
+  openHull: false,
+  wheelLock: 3.2,
+  wheelAxis: 'x',
+  skipper: { pose: 'seated', hips: { x: 0.47, y: 0.5, z: 0.2 }, yaw: 0, footReach: 0.35, feetY: -0.26, wheelPlane: 'upright' },
+  passengerSeats: [
+    { pose: 'seated', hips: { x: -0.47, y: 0.5, z: 0.2 }, yaw: 0, footReach: 0.35, feetY: -0.26 },
+    { pose: 'seated', hips: { x: 0.45, y: 0.62, z: 2.5 }, yaw: 0, footReach: 0.4, feetY: 0.4 },
+  ],
+  price: 2500,
+  reputationRequired: 25,
+  passengers: 6,
+  fuelTankL: 140,
+  fuelBurn: 2.6,
+};
+
+export const BOATS: BoatSpec[] = [SKIPPER_13, COVE_67];
+export const boatById = (id: string): BoatSpec => BOATS.find((b) => b.id === id) ?? SKIPPER_13;

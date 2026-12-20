@@ -5,7 +5,7 @@ import { MISSIONS, PLACES, damageStep, fuelRateLPerMin, payoutFor, missionDistan
 const mk = () => {
   const toasts: string[] = [];
   let homed = 0;
-  const g = new Game(24, { toast: (m) => toasts.push(m), teleportHome: () => homed++, changed: () => {} });
+  const g = new Game({ toast: (m) => toasts.push(m), teleportHome: () => homed++, switchBoat: () => {}, changed: () => {} });
   return { g, toasts, homed: () => homed };
 };
 const at = (x: number, z: number, o: Partial<BoatState> = {}): BoatState => ({ x, z, speed: 0, throttle: 0, slam: 0, comfort: 100, ...o });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DOCK_MAX_SPEED, type Game } from '../game/game';
+import { BOATS } from '../data/boats';
 import { FUEL_PRICE, MISSIONS, PLACES, missionDistance, nextUnlock, rankFor, UNLOCKS } from '../game/missions';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -58,6 +59,26 @@ export class GameUi {
         <span class="jm">${dist} m out &middot; ${m.load}${done}${warn}</span>
       </button>`;
     }).join('');
+    const fleet = BOATS.map((b) => {
+      const owned = g.ownsBoat(b.id);
+      const current = g.save.boat === b.id;
+      const canBuy = !owned && g.rep >= b.reputationRequired;
+      const state = current
+        ? '<span class="jp" style="font-size:16px">In use</span>'
+        : owned
+          ? '<span class="jp" style="font-size:16px">Take out</span>'
+          : canBuy
+            ? `<span class="jp">${money(b.price)}<small>buy</small></span>`
+            : `<span class="jp" style="font-size:15px;color:#c0262d">&#128274;<small>reputation ${b.reputationRequired}</small></span>`;
+      const disabled = current || (!owned && !canBuy) || (!owned && g.money < b.price);
+      const note = !owned && canBuy && g.money < b.price ? ` &middot; <span style="color:#c0262d">you need ${money(b.price - g.money)} more</span>` : '';
+      return `<button class="job${disabled && !current ? ' locked' : ''}" data-boat="${b.id}" ${disabled ? 'disabled' : ''} style="${current ? 'background:#fff3e0' : ''}">
+        <span class="jt">${b.name}</span>
+        ${state}
+        <span class="jd">${b.lengthM.toFixed(1)} m &middot; tank ${b.fuelTankL} L &middot; up to ${b.passengers} passengers</span>
+        <span class="jm">${current ? 'Your boat right now' : owned ? 'You own this boat' : 'Longer, faster, thirstier'}${note}</span>
+      </button>`;
+    }).join('');
     const cost = g.refuelCost();
     const full = cost <= 0;
     const nu = nextUnlock(g.rep);
@@ -68,9 +89,19 @@ export class GameUi {
         <button class="btn alt" id="refuelbtn" ${full ? 'disabled' : ''}>${full ? 'Tank full' : `Refuel ${money(cost)}`}</button>
         <span class="sub">Fuel $${FUEL_PRICE.toFixed(2)}/L. Pick a job, load up, and head for the marker.</span>
       </div>
+      <h2 style="margin-top:12px">Your boats</h2>
+      <div class="jobs">${fleet}</div>
+      <h2 style="margin-top:12px">Jobs</h2>
       <div class="jobs">${rows}</div>
       <div class="rowflex"><button class="linkbtn" id="newgame">Start a new game (erase progress)</button><button class="btn alt" id="castoff">Cast off, no job</button></div>`;
     $('boardcard').querySelectorAll<HTMLButtonElement>('[data-job]').forEach((b) => b.addEventListener('click', () => g.accept(b.dataset.job!)));
+    $('boardcard').querySelectorAll<HTMLButtonElement>('[data-boat]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const spec = BOATS.find((x) => x.id === b.dataset.boat)!;
+        if (g.ownsBoat(spec.id)) g.useBoat(spec);
+        else g.buyBoat(spec);
+      }),
+    );
     $('refuelbtn').addEventListener('click', () => g.refuel());
     $('castoff').addEventListener('click', () => g.castOff());
     $('newgame').addEventListener('click', () => {

@@ -114,7 +114,7 @@ export const RANKS: { rep: number; name: string }[] = [
 
 /** Boats that reputation will unlock (purchase comes with the shop). */
 export const UNLOCKS: { rep: number; name: string }[] = [
-  { rep: 25, name: 'Cabin Cruiser' },
+  { rep: 25, name: 'Cove 67 cabin cruiser' },
   { rep: 55, name: 'Offshore Trawler' },
   { rep: 90, name: 'Luxury Yacht' },
 ];

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, P } from '../params';
 import { waterHeight } from '../ocean/waves';
+import { SKIPPER_13, type BoatSpec } from '../data/boats';
 
 /**
  * Rigid-body boat with per-point buoyancy. Pitch, roll and heave are not scripted:
@@ -11,12 +12,6 @@ import { waterHeight } from '../ocean/waves';
  * Skipper 13 skiff: 4.0 m x 1.6 m. Local frame origin = centre of mass, placed 0.12 m above the
  * model's origin (which sits on the resting waterline), so the hull bottom is 0.325 m below it.
  */
-const HULL_Y = -0.33;
-const HULL_POINTS: THREE.Vector3[] = [
-  [-0.5, -1.7], [0.5, -1.7], [-0.68, -0.6], [0.68, -0.6], [-0.7, 0.6], [0.7, 0.6], [-0.6, 1.7], [0.6, 1.7],
-].map(([x, z]) => new THREE.Vector3(x, HULL_Y, z));
-const STERN = new THREE.Vector3(0, -0.4, 2.05); // outboard propeller
-const LIFT_POINT = new THREE.Vector3(0, HULL_Y, -0.5);
 const MAX_IMMERSION = 1.0;
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -57,8 +52,21 @@ export class BoatPhysics {
   private readonly dq = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
 
-  constructor() {
+  private hullPoints: THREE.Vector3[] = [];
+  private stern = new THREE.Vector3();
+  private liftPoint = new THREE.Vector3();
+
+  constructor(spec: BoatSpec = SKIPPER_13) {
+    this.setHull(spec);
     this.reset(0, 0, 0, 0);
+  }
+
+  /** Switch to another boat's hull (the tuning parameters in P are set by the caller). */
+  setHull(spec: BoatSpec): void {
+    const h = spec.hull;
+    this.hullPoints = h.points.map(([x, z]) => new THREE.Vector3(x, h.y, z));
+    this.stern.set(0, h.sternY, h.sternZ);
+    this.liftPoint.set(0, h.y, h.liftZ);
   }
 
   reset(x: number, z: number, headingDeg: number, t: number): void {
@@ -110,7 +118,7 @@ export class BoatPhysics {
     let sternWet = 0;
     let maxImpact = 0;
     const wLocal = this.w;
-    for (const lp of HULL_POINTS) {
+    for (const lp of this.hullPoints) {
       const wp = this.tmpV.copy(lp).applyQuaternion(q).add(this.pos);
       const wh = waterHeight(wp.x, wp.z, t);
       const depth = wh - wp.y;
@@ -131,9 +139,9 @@ export class BoatPhysics {
       wet++;
       if (lp.z > 0) sternWet++;
     }
-    this.submerged = wet / HULL_POINTS.length;
+    this.submerged = wet / this.hullPoints.length;
     const s = this.submerged;
-    const sStern = sternWet / 4;
+    const sStern = sternWet / Math.max(1, this.hullPoints.filter((p) => p.z > 0).length);
     if (maxImpact > 2.5) this.slam = Math.min(1, Math.max(this.slam, (maxImpact - 2.5) / 4));
 
     // local velocity
@@ -153,7 +161,7 @@ export class BoatPhysics {
 
     // dynamic lift while planing, applied a little ahead of the centre of mass
     const lift = m * G * P.planeLift * plane;
-    T.add(this.tmpV.copy(LIFT_POINT).cross(this.tmpF.set(0, lift, 0)));
+    T.add(this.tmpV.copy(this.liftPoint).cross(this.tmpF.set(0, lift, 0)));
     F.y += lift;
 
     // propeller thrust (outboard swings with the wheel)
@@ -163,13 +171,13 @@ export class BoatPhysics {
     const thrust = P.enginePower * lever * (1 - 0.35 * Math.min(1, Math.max(0, u) / 14)) * sStern;
     const tf = this.tmpF.set(-thrust * Math.sin(delta), 0, -thrust * Math.cos(delta));
     F.add(tf);
-    T.add(this.tmpV.copy(STERN).cross(tf));
+    T.add(this.tmpV.copy(this.stern).cross(tf));
     this.rpm += (Math.min(1, Math.abs(lever) * 0.8 + au / 30 + 0.12) - this.rpm) * Math.min(1, dt * 4);
 
     // hydrodynamic rudder / hull side force at the stern
     const rf = -P.rudderGain * this.steer * u * Math.abs(u) * s;
     F.x += rf;
-    T.y += STERN.z * rf;
+    T.y += this.stern.z * rf;
 
     // damping and banking
     T.y -= (P.yawDamp + 900 * Math.abs(wLocal.y)) * wLocal.y * s;

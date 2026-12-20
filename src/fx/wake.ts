@@ -115,7 +115,14 @@ export class Wake {
   private haveLast = false;
   private readonly p = new THREE.Vector3();
 
-  constructor(private readonly hull: HullDims) {
+  private hull: HullDims;
+
+  setHull(h: HullDims): void {
+    this.hull = h;
+  }
+
+  constructor(hull: HullDims) {
+    this.hull = hull;
     const geo = new THREE.BufferGeometry();
     const dyn = (arr: Float32Array, n: number) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', dyn(this.pos, 3));

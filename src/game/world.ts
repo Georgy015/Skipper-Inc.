@@ -24,6 +24,15 @@ export interface Contact {
 export const SCRAPE_DEPTH = 0.75;
 export const GROUND_DEPTH = 0.3;
 
+/** How a hull meets the seabed and obstacles: probe points ahead / astern, extra draft and clearance. */
+export interface HullFit {
+  ahead: number;
+  astern: number;
+  extraDraft: number;
+  margin: number;
+}
+export const SKIFF_FIT: HullFit = { ahead: 1.9, astern: 1.8, extraDraft: 0, margin: 1.5 };
+
 /** The land and everything on it, the delivery marker, and contact with the sea floor. */
 export class World {
   readonly group = new THREE.Group();
@@ -128,23 +137,25 @@ export class World {
    * Keeps the hull out of land and piers and drags it through shallows. Works on the boat's centre
    * and its bow and stern, so a long hull grounds on the first thing it touches.
    */
-  collide(pos: THREE.Vector3, vel: THREE.Vector3, fwd: THREE.Vector3, dt: number): Contact {
+  collide(pos: THREE.Vector3, vel: THREE.Vector3, fwd: THREE.Vector3, dt: number, fit: HullFit = SKIFF_FIT): Contact {
     let impact = 0;
     let scrape = 0;
-    const pts: [number, number][] = [[pos.x, pos.z], [pos.x + fwd.x * 1.9, pos.z + fwd.z * 1.9], [pos.x - fwd.x * 1.8, pos.z - fwd.z * 1.8]];
+    const pts: [number, number][] = [[pos.x, pos.z], [pos.x + fwd.x * fit.ahead, pos.z + fwd.z * fit.ahead], [pos.x - fwd.x * fit.astern, pos.z - fwd.z * fit.astern]];
+    const scrapeDepth = SCRAPE_DEPTH + fit.extraDraft;
+    const groundDepth = GROUND_DEPTH + fit.extraDraft;
     for (const [px, pz] of pts) {
       const h = groundHeight(px, pz);
       const depth = -h;
-      if (depth > SCRAPE_DEPTH) continue;
-      scrape = Math.max(scrape, 1 - Math.min(1, Math.max(0, (depth - GROUND_DEPTH) / (SCRAPE_DEPTH - GROUND_DEPTH))));
-      if (depth < GROUND_DEPTH) {
+      if (depth > scrapeDepth) continue;
+      scrape = Math.max(scrape, 1 - Math.min(1, Math.max(0, (depth - groundDepth) / (scrapeDepth - groundDepth))));
+      if (depth < groundDepth) {
         // aground: push back out along the downhill direction and kill the speed into the bank
         slopeAt(px, pz, this.g);
         const gl = Math.hypot(this.g.gx, this.g.gz);
         if (gl < 0.02) continue;
         const nx = this.g.gx / gl; // towards higher ground
         const nz = this.g.gz / gl;
-        const push = Math.min(2.0, (GROUND_DEPTH - depth) / Math.max(gl, 0.12));
+        const push = Math.min(2.0, (groundDepth - depth) / Math.max(gl, 0.12));
         pos.x -= nx * push;
         pos.z -= nz * push;
         const into = vel.x * nx + vel.z * nz;
@@ -165,7 +176,7 @@ export class World {
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
       const d = Math.hypot(dx, dz);
-      const min = c.r + 1.5;
+      const min = c.r + fit.margin;
       if (d < min && d > 1e-3) {
         const nx = dx / d;
         const nz = dz / d;

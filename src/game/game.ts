@@ -2,6 +2,7 @@ import {
   FUEL_PRICE, MISSIONS, PLACES, TOW_FEE, TOW_REP, damageStep, distanceBetween, fuelRateLPerMin, missionDistance,
   payoutFor, type Mission, type Payout, type Place,
 } from './missions';
+import { boatById, type BoatSpec } from '../data/boats';
 import { freshSave, loadSave, wipeSave, writeSave, type SaveData } from './save';
 
 export type Phase = 'dock' | 'free' | 'sailing' | 'result';
@@ -30,6 +31,8 @@ export interface GameHooks {
   toast: (msg: string, kind?: 'info' | 'good' | 'bad') => void;
   /** Put the boat back at Georgetown. */
   teleportHome: () => void;
+  /** Swap the boat model, physics and camera for another boat. */
+  switchBoat: (b: BoatSpec) => void;
   changed: () => void; // phase / panel data changed -> rebuild overlays
 }
 
@@ -55,8 +58,46 @@ export class Game {
   bearing = 0; // radians, world heading from the boat to the target (0 = north)
   inZone = false;
 
-  constructor(readonly tank: number, private readonly hooks: GameHooks) {
-    this.save = loadSave(tank);
+  /** Tank size and fuel appetite of the boat in use (set by setBoat). */
+  tank = 24;
+  fuelBurn = 1;
+
+  constructor(private readonly hooks: GameHooks) {
+    this.save = loadSave();
+    this.setBoat(boatById(this.save.boat));
+  }
+
+  /** Switch to one of the player's boats: tank, fuel use and the saved choice follow it. */
+  setBoat(b: BoatSpec): void {
+    this.tank = b.fuelTankL;
+    this.fuelBurn = b.fuelBurn;
+    this.save.boat = b.id;
+    this.save.fuel = Math.min(this.tank, this.save.fuel);
+    this.persist();
+  }
+
+  ownsBoat(id: string): boolean {
+    return this.save.owned.includes(id);
+  }
+
+  /** Buy a boat (needs reputation and money). The new boat comes with a full tank. */
+  buyBoat(b: BoatSpec): void {
+    if (this.phase !== 'dock' || this.ownsBoat(b.id)) return;
+    if (this.save.rep < b.reputationRequired) return this.hooks.toast(`${b.name} needs reputation ${b.reputationRequired}`, 'bad');
+    if (this.save.money < b.price) return this.hooks.toast(`${b.name} costs $${b.price}`, 'bad');
+    this.save.money -= b.price;
+    this.save.owned.push(b.id);
+    this.hooks.toast(`You bought the ${b.name}!`, 'good');
+    this.useBoat(b);
+  }
+
+  /** Take another owned boat out. */
+  useBoat(b: BoatSpec): void {
+    if (this.phase !== 'dock' || !this.ownsBoat(b.id)) return;
+    this.hooks.switchBoat(b);
+    this.save.fuel = b.fuelTankL; // boats are kept topped up in harbour
+    this.setBoat(b);
+    this.hooks.changed();
   }
 
   get fuel(): number {
@@ -79,7 +120,7 @@ export class Game {
   /** Litres a round trip needs at a sensible cruise (about 75 % lever), rounded up. */
   fuelEstimate(m: Mission): number {
     const secs = (missionDistance(m) * 2) / 5.0;
-    return Math.ceil((fuelRateLPerMin(0.75) * secs) / 60);
+    return Math.ceil((fuelRateLPerMin(0.75) * this.fuelBurn * secs) / 60);
   }
 
   refuelCost(): number {
@@ -162,7 +203,9 @@ export class Game {
 
   resetProgress(): void {
     wipeSave();
-    this.save = freshSave(this.tank);
+    this.save = freshSave();
+    this.hooks.switchBoat(boatById(this.save.boat));
+    this.setBoat(boatById(this.save.boat));
     this.mission = undefined;
     this.result = undefined;
     this.target = PLACES.georgetown;
@@ -205,7 +248,7 @@ export class Game {
 
     // fuel
     if (this.phase !== 'result' && this.save.fuel > 0) {
-      this.save.fuel = Math.max(0, this.save.fuel - (fuelRateLPerMin(b.throttle) * dt) / 60);
+      this.save.fuel = Math.max(0, this.save.fuel - (fuelRateLPerMin(b.throttle) * this.fuelBurn * dt) / 60);
       if (!this.lowFuelWarned && this.save.fuel < this.tank * 0.2 && this.save.fuel > 0) {
         this.lowFuelWarned = true;
         this.hooks.toast('Low fuel! Keep an eye on the gauge.', 'bad');
