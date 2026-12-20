@@ -69,7 +69,7 @@ export class World {
       if (p.id === 'rig') this.addRig(p);
       else if (p.id === 'reef' || p.id === 'coral' || p.id === 'wreck') this.addFlag(p);
       if (p.id === 'wreck') this.addWreck(p);
-      if (p.kind === 'port') this.addMooringBuoys(p);
+      if (p.kind === 'port' || p.kind === 'home') this.addMooringBuoys(p);
     }
 
     // ---- active marker: ring of bobbing buoys and a tall light beam
