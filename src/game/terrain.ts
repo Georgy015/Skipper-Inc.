@@ -140,6 +140,8 @@ export const FEATURES: Feature[] = [
   R(-630, 150, 300, 20, 77, -0.35, 1.2, 238), S(-699, -142, 7, 8, 239), S(-561, 442, 6, 6, 240),
   R(690, -545, 260, 20, 53, -0.35, 1.2, 241),
   R(-700, -200, 55, 28, 10, -1.8, 0, 219, true),
+  // wreck bank far to the north: a sandy plateau the Santa Marta lies on
+  R(-305, -1050, 34, 20, 20, -2.2, 0, 250, true),
 ];
 
 /** Rough reach of each feature (beyond this it contributes nothing but deep water). */

@@ -67,7 +67,8 @@ export class World {
 
     for (const p of Object.values(PLACES)) {
       if (p.id === 'rig') this.addRig(p);
-      else if (p.id === 'reef' || p.id === 'coral') this.addFlag(p);
+      else if (p.id === 'reef' || p.id === 'coral' || p.id === 'wreck') this.addFlag(p);
+      if (p.id === 'wreck') this.addWreck(p);
     }
 
     // ---- active marker: ring of bobbing buoys and a tall light beam
@@ -226,13 +227,69 @@ export class World {
     g.position.set(p.dock.x, 0, p.dock.z);
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 8), new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5 }));
     mast.position.y = 2;
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.95), new THREE.MeshStandardMaterial({ color: p.id === 'coral' ? 0xc4262d : 0xe8b52c, side: THREE.DoubleSide, roughness: 0.8 }));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.95), new THREE.MeshStandardMaterial({ color: p.id === 'coral' || p.id === 'wreck' ? 0xc4262d : 0xe8b52c, side: THREE.DoubleSide, roughness: 0.8 }));
     flag.position.set(0.75, 3.4, 0);
     const float = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 0.7, 16), new THREE.MeshStandardMaterial({ color: 0xd9531e, roughness: 0.5 }));
     float.position.y = 0.2;
     g.add(mast, flag, float);
     this.group.add(g);
     this.floaters.push(g);
+  }
+
+  /** The Santa Marta: a rusting steamer, bow up on the bank, with a broken mast and a wheelhouse above the waves. */
+  private addWreck(p: Place): void {
+    const g = new THREE.Group();
+    g.position.set(p.dock.x - 55, 0, p.dock.z);
+    g.rotation.y = 0.5;
+    const rust = withHaze(new THREE.MeshStandardMaterial({ color: 0x7a4a33, roughness: 0.9, metalness: 0.2 }));
+    const dark = withHaze(new THREE.MeshStandardMaterial({ color: 0x3b3430, roughness: 0.9 }));
+    const wood = withHaze(new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 0.95 }));
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+    // hull: two tilted slabs forming a V, listing to one side, bow lifted out of the water
+    const hull = new THREE.Group();
+    hull.rotation.set(-0.12, 0, 0.28);
+    hull.position.y = -1.6;
+    g.add(hull);
+    const hAdd = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, 0, rz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      hull.add(m);
+    };
+    hAdd(new THREE.BoxGeometry(0.4, 3.4, 20), rust, -2.2, 1.0, 0, 0, 0.38);
+    hAdd(new THREE.BoxGeometry(0.4, 3.4, 20), rust, 2.2, 1.0, 0, 0, -0.38);
+    hAdd(new THREE.BoxGeometry(5.2, 0.3, 14), dark, 0, 2.2, 2.5);
+    // bow: a pointed prow rising high
+    const prow = new THREE.Mesh(new THREE.ConeGeometry(2.6, 7, 4), rust);
+    prow.rotation.set(Math.PI / 2 + 0.3, Math.PI / 4, 0);
+    prow.position.set(0, 2.6, -13);
+    prow.castShadow = true;
+    hull.add(prow);
+    // exposed ribs of the broken stern
+    for (let i = 0; i < 5; i++) {
+      hAdd(new THREE.BoxGeometry(0.18, 3.2, 0.18), dark, -2.1, 1.2, 4 + i * 1.6, 0, 0.38);
+      hAdd(new THREE.BoxGeometry(0.18, 3.2, 0.18), dark, 2.1, 1.2, 4 + i * 1.6, 0, -0.38);
+    }
+    // wheelhouse and a snapped mast
+    hAdd(new THREE.BoxGeometry(3.2, 2.4, 3.6), wood, 0, 3.6, -1.5);
+    hAdd(new THREE.BoxGeometry(3.4, 0.2, 3.8), dark, 0, 4.9, -1.5);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 9, 8), wood);
+    mast.position.set(0, 6.5, -6);
+    mast.rotation.set(0.08, 0, -0.25);
+    mast.castShadow = true;
+    hull.add(mast);
+    add(new THREE.CylinderGeometry(0.1, 0.1, 5, 6), dark, 1.5, 3.0, 6, 1.2, 0, 0.6);
+    this.group.add(g);
   }
 
   private addRig(p: Place): void {

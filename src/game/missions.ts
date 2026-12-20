@@ -20,6 +20,7 @@ export const PLACES: Record<string, Place> = {
   cutlass: { id: 'cutlass', name: 'Cutlass Bay', dock: { x: 880, z: 640 } },
   rig: { id: 'rig', name: 'Anchor Rig', dock: { x: 1180, z: -900 } },
   sunset: { id: 'sunset', name: 'Sunset Cay', dock: { x: -1260, z: 300 } },
+  wreck: { id: 'wreck', name: 'Santa Marta Wreck', dock: { x: -250, z: -1050 } },
 };
 
 export type CargoKind = 'passengers' | 'divers' | 'cargo';
@@ -53,6 +54,7 @@ export const MISSIONS: Mission[] = [
   { id: 'fishermen', title: 'Fishermen to Reef Shoal', blurb: 'Two old salts want to be on the reef before the bite starts. Easy water, easy money.', kind: 'passengers', load: '2 fishermen', crew: ['ivan', 'branko'], conditionLabel: 'Fishermen\'s mood', to: 'reef', basePay: 70, rep: 4, repRequired: 0, fragility: 0.8, unloadSec: 3, parSec: 120 },
   { id: 'friends', title: 'Friends to Palm Cay', blurb: 'A group of friends is off to the neighbouring port for the weekend. They will not enjoy a soaking.', kind: 'passengers', load: '2 friends', crew: ['mia', 'nico'], conditionLabel: 'Passengers\' mood', to: 'palm', basePay: 140, rep: 6, repRequired: 4, fragility: 1.1, unloadSec: 3, parSec: 190 },
   { id: 'divers', title: 'Divers to Coral Gardens', blurb: 'Two divers and a pile of gear. They want a gentle ride and a very still boat at the dive flag.', kind: 'divers', load: '2 divers + gear', crew: ['tara', 'marin'], conditionLabel: 'Divers\' mood', to: 'coral', basePay: 210, rep: 8, repRequired: 8, fragility: 1.0, unloadSec: 6, parSec: 190 },
+  { id: 'wreck', title: 'Divers to the Santa Marta wreck', blurb: 'A rusting steamer lies on a sandbank far out north. Tara and Marin want to be over her at slack water. Long, open crossing: keep the ride gentle.', kind: 'divers', load: '2 divers + gear', crew: ['tara', 'marin'], conditionLabel: 'Divers\' mood', to: 'wreck', basePay: 380, rep: 11, repRequired: 12, fragility: 1.0, unloadSec: 7, parSec: 290 },
   { id: 'gear', title: 'Fishing gear to Pelican Rock', blurb: 'Nets, traps and tackle for the keeper on the rock. Gear is tough, but do not drown it.', kind: 'cargo', load: 'Fishing gear', conditionLabel: 'Cargo condition', to: 'pelican', basePay: 260, rep: 9, repRequired: 14, fragility: 0.6, unloadSec: 4, parSec: 170 },
   { id: 'rum', title: 'Rum to Cutlass Bay', blurb: 'Crates of the good stuff for the Cutlass Bay bar. Every broken bottle comes out of your pay.', kind: 'cargo', load: 'Rum crates', conditionLabel: 'Cargo condition', to: 'cutlass', basePay: 420, rep: 12, repRequired: 24, fragility: 1.5, unloadSec: 4, parSec: 260 },
   { id: 'oil', title: 'Oil tanks to Anchor Rig', blurb: 'Sealed drums for the offshore rig. Heavy, awkward, and nobody wants a leak. Long haul.', kind: 'cargo', load: 'Oil tanks', conditionLabel: 'Cargo condition', to: 'rig', basePay: 640, rep: 16, repRequired: 38, fragility: 1.3, unloadSec: 5, parSec: 330 },
