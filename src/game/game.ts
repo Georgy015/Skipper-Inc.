@@ -39,6 +39,7 @@ export interface GameHooks {
 
 export const DOCK_RADIUS = 16; // m, around a mooring point
 export const DOCK_MAX_SPEED = 1.7; // m/s (~3.3 kn) to count as "stopped"
+export const WRECKED_REP = -6; // reputation lost when the load is ruined and the job is aborted
 const BOARD_REFRESH = 120; // seconds before a harbour's board is re-dealt
 const BOARD_LEAVE = 45; // m from the port before the board closes
 
@@ -406,7 +407,8 @@ export class Game {
           this.hooks.toast(`${m.load} aboard! Take them to ${this.target.name}.`, 'good');
           this.hooks.changed();
         } else if (this.rescueLeft <= 0) this.failRescue(m);
-      } else if (this.unload >= m.unloadSec) this.complete(m);
+      } else if (this.condition <= 0) this.failCondition(m);
+      else if (this.unload >= m.unloadSec) this.complete(m);
     } else if (this.phase === 'free') {
       if (this.castOffHold && (here > BOARD_LEAVE || b.speed > 2.5)) this.castOffHold = false;
       if (!this.castOffHold && b.speed < DOCK_MAX_SPEED) {
@@ -431,6 +433,22 @@ export class Game {
       this.lastTrack = 0;
       this.persist();
     }
+  }
+
+  /** The load is ruined (condition hit 0): the job is aborted and your name takes a hit. */
+  private failCondition(m: Mission): void {
+    this.save.rep = Math.max(0, this.save.rep + WRECKED_REP);
+    this.persist();
+    const people = !!m.crew?.length;
+    this.result = {
+      ok: false, title: 'Job aborted', pay: 0, rep: WRECKED_REP, towed: false,
+      lines: [people ? `${m.conditionLabel} hit rock bottom: your passengers demanded to be put ashore.` : `${m.load} ruined: the cargo is a write-off.`, 'No fare for this job.', `Reputation ${WRECKED_REP}`],
+    };
+    this.phase = 'result';
+    this.target = PLACES.georgetown;
+    this.mission = m;
+    this.hooks.toast('Job aborted: the load is ruined!', 'bad');
+    this.hooks.changed();
   }
 
   /** Too late: the rescue is called off and your name takes a knock. */

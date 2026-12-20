@@ -7,6 +7,7 @@ import { P } from '../params';
 import { COVE_67, SKIPPER_13, type BoatSpec } from '../data/boats';
 import { applyDesign, loadGltf } from '../boat/boatVisual';
 import type { HullFit } from '../game/world';
+import { WakeEmitter, type Wake } from './wake';
 
 // ---- a coarse chart of the sea lanes: where a boat may sail, found once ----------------------------
 
@@ -182,6 +183,7 @@ interface Craft {
   roll: number;
   visible: boolean;
   parked: boolean; // nowhere safe to sail: stays out of the scene
+  emitter: WakeEmitter;
 }
 
 const wrap = (a: number): number => {
@@ -225,7 +227,7 @@ export class Traffic {
         obj.add(proto.clone(true));
         obj.visible = false;
         this.group.add(obj);
-        const craft: Craft = { k, obj, x: 0, z: 0, heading: this.rnd() * Math.PI * 2, speed: 0, path: [], wait: 0, halt: 0, pitch: 0, roll: 0, visible: false, parked: false };
+        const craft: Craft = { k, obj, x: 0, z: 0, heading: this.rnd() * Math.PI * 2, speed: 0, path: [], wait: 0, halt: 0, pitch: 0, roll: 0, visible: false, parked: false, emitter: new WakeEmitter() };
         // start at an open-water spot of its own
         const spots = RESCUE_SPOTS.filter((s) => isFree(s.x, s.z) && !this.crafts.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 200));
         const s = spots[Math.floor(this.rnd() * spots.length)];
@@ -271,7 +273,7 @@ export class Traffic {
     return true;
   }
 
-  update(dt: number, t: number, px: number, pz: number): void {
+  update(dt: number, t: number, px: number, pz: number, wake?: Wake): void {
     const stormy = P.waveScale > 2.0;
     for (const c of this.crafts) {
       const far = Math.hypot(c.x - px, c.z - pz);
@@ -283,7 +285,10 @@ export class Traffic {
         c.visible = show;
         c.obj.visible = show;
       }
-      if (show) this.pose(c, t, dt);
+      if (show) {
+        this.pose(c, t, dt);
+        if (wake && far < 260) this.leaveWake(wake, c, dt, t);
+      }
     }
   }
 
@@ -329,6 +334,17 @@ export class Traffic {
     c.speed += Math.max(-2.5 * dt, Math.min(1.4 * dt, target - c.speed));
     c.x += Math.sin(c.heading) * c.speed * dt;
     c.z -= Math.cos(c.heading) * c.speed * dt;
+  }
+
+  private readonly wPos = new THREE.Vector3();
+  private readonly wFwd = new THREE.Vector3();
+  private readonly wRight = new THREE.Vector3();
+  private leaveWake(wake: Wake, c: Craft, dt: number, t: number): void {
+    this.wPos.set(c.x, 0, c.z);
+    this.wFwd.set(Math.sin(c.heading), 0, -Math.cos(c.heading));
+    this.wRight.set(Math.cos(c.heading), 0, Math.sin(c.heading));
+    const hull = { halfLength: c.k.half + 1.0, halfBeam: c.k.radius * 0.7, sternZ: c.k.half + 1.0 };
+    wake.emit(c.emitter, { dt, t, pos: this.wPos, fwd: this.wFwd, right: this.wRight, speed: c.speed, planing: 0, slam: 0, throttle: Math.min(1, c.speed / c.k.cruise) * (c.speed > 0.5 ? 0.6 : 0), sea: P.waveScale }, hull, 0.45);
   }
 
   private pose(c: Craft, t: number, dt: number): void {

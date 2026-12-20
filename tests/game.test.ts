@@ -186,3 +186,19 @@ describe('job boards', () => {
     expect(g.jobsHere().map((m) => m.id)).toEqual(first.map((m) => m.id));
   });
 });
+
+describe('ruined load', () => {
+  it('aborts the job and costs reputation when condition reaches 0', () => {
+    const { g } = mk();
+    g.save.rep = 20;
+    g.accept('fishermen');
+    expect(g.phase).toBe('sailing');
+    const rep0 = g.rep;
+    g.condition = 0;
+    g.update(0.1, at(0, 0, { speed: 5 }));
+    expect(g.phase).toBe('result');
+    expect(g.result?.title).toBe('Job aborted');
+    expect(g.rep).toBeLessThan(rep0);
+    expect(g.result?.pay).toBe(0);
+  });
+});

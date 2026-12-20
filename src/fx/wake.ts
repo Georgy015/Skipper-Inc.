@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { waterHeight } from '../ocean/waves';
 
-const MAX = 3200;
+const MAX = 4800;
 
 const FOAM = 0; // lies on the water: wake, bow wave, hull foam
 const SPRAY = 1; // flying droplets
@@ -87,6 +87,18 @@ export interface WakeState {
   sea: number; // wave size, m
 }
 
+/** Per-boat counters, so several boats can leave a wake in the same particle pool. */
+export class WakeEmitter {
+  trail = 0;
+  bow = 0;
+  hullFoam = 0;
+  prop = 0;
+  sprayAcc = 0;
+  mistAcc = 0;
+  readonly last = new THREE.Vector3();
+  haveLast = false;
+}
+
 /**
  * Splash effects: lace foam lying on the water (propeller wash, wake, bow wave, hull foam),
  * ballistic spray droplets and soft mist. Strength follows speed, throttle, sea state and slams.
@@ -105,14 +117,7 @@ export class Wake {
   private readonly baseSize = new Float32Array(MAX);
   private readonly peak = new Float32Array(MAX);
   private head = 0;
-  private trail = 0;
-  private bow = 0;
-  private hullFoam = 0;
-  private prop = 0;
-  private sprayAcc = 0;
-  private mistAcc = 0;
-  private readonly last = new THREE.Vector3();
-  private haveLast = false;
+  private readonly main = new WakeEmitter();
   private readonly p = new THREE.Vector3();
 
   private hull: HullDims;
@@ -172,10 +177,16 @@ export class Wake {
     this.seed[i] = Math.random();
   }
 
+  /** Player boat: emit its splashes and advance every particle. */
   update(s: WakeState): void {
+    this.emit(this.main, s, this.hull, 1);
+    this.integrate(s.dt, s.t);
+  }
+
+  /** Spawn the splashes of one boat. `density` thins the foam for background boats. Call before `update`. */
+  emit(e: WakeEmitter, s: WakeState, H: HullDims, density: number): void {
     const { dt, t, pos, fwd, right, speed } = s;
     const R = Math.random;
-    const H = this.hull;
     const p = this.p;
     // world point at (along, across) metres from the centre of mass; along>0 = bow
     const at = (along: number, across: number): THREE.Vector3 =>
@@ -183,19 +194,19 @@ export class Wake {
     const surf = (x: number, z: number) => waterHeight(x, z, t) + 0.1;
 
     // distance travelled this frame, so trails stay continuous at any frame rate
-    if (!this.haveLast) {
-      this.last.copy(pos);
-      this.haveLast = true;
+    if (!e.haveLast) {
+      e.last.copy(pos);
+      e.haveLast = true;
     }
-    const dist = Math.min(4, Math.hypot(pos.x - this.last.x, pos.z - this.last.z));
-    this.last.copy(pos);
+    const dist = Math.min(4, Math.hypot(pos.x - e.last.x, pos.z - e.last.z));
+    e.last.copy(pos);
     const moving = speed > 0.4;
 
     // --- propeller wash: bubbly white boil right behind the engine, strongest under power
     if (s.throttle > 0.04) {
-      this.prop += dt * (18 + 70 * s.throttle);
-      while (this.prop >= 1) {
-        this.prop -= 1;
+      e.prop += dt * (18 + 70 * s.throttle) * density;
+      while (e.prop >= 1) {
+        e.prop -= 1;
         at(-H.sternZ - 0.15 - R() * 0.5, (R() - 0.5) * 0.4);
         this.spawn(FOAM, p.x, surf(p.x, p.z), p.z, (R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3, 0.25 + R() * 0.35 + s.throttle * 0.2, 1.8 + R() * 1.6, 0.55 + 0.4 * s.throttle);
       }
@@ -203,9 +214,9 @@ export class Wake {
 
     if (moving) {
       // --- wake: two diverging foam trails from the stern quarters, widening and fading with age
-      this.trail += dist * (2.2 + speed * 0.35);
-      while (this.trail >= 1) {
-        this.trail -= 1;
+      e.trail += dist * (2.2 + speed * 0.35) * density;
+      while (e.trail >= 1) {
+        e.trail -= 1;
         const side = R() < 0.5 ? -1 : 1;
         at(-H.halfLength * 0.8, side * (H.halfBeam * 0.85));
         this.spawn(FOAM, p.x, surf(p.x, p.z), p.z, right.x * side * (0.25 + R() * 0.35), 0, right.z * side * (0.25 + R() * 0.35), 0.35 + R() * 0.5 + speed * 0.04, 3.5 + R() * 2.5, 0.5 + R() * 0.3);
@@ -216,9 +227,9 @@ export class Wake {
       }
 
       // --- hull-side foam: a thin bright line where the hull meets the water
-      this.hullFoam += dist * (4 + speed);
-      while (this.hullFoam >= 1) {
-        this.hullFoam -= 1;
+      e.hullFoam += dist * (4 + speed) * density;
+      while (e.hullFoam >= 1) {
+        e.hullFoam -= 1;
         const side = R() < 0.5 ? -1 : 1;
         at(-H.halfLength * 0.6 + R() * H.halfLength * 1.3, side * (H.halfBeam + 0.03));
         this.spawn(FOAM, p.x, surf(p.x, p.z), p.z, right.x * side * 0.2, 0, right.z * side * 0.2, 0.18 + R() * 0.22, 0.9 + R() * 0.8, 0.55);
@@ -226,9 +237,9 @@ export class Wake {
 
       // --- bow wave: a rolling sheet of foam peeling away from both sides of the stem
       const bowK = Math.min(1, (speed * speed) / 40);
-      this.bow += dt * (10 + 90 * bowK);
-      while (this.bow >= 1) {
-        this.bow -= 1;
+      e.bow += dt * (10 + 90 * bowK) * density;
+      while (e.bow >= 1) {
+        e.bow -= 1;
         const side = R() < 0.5 ? -1 : 1;
         at(H.halfLength * (0.55 + R() * 0.4), side * (0.12 + (1 - R() * R()) * H.halfBeam * 0.7));
         const out = 0.7 + R() * 1.1 + speed * 0.12;
@@ -239,9 +250,9 @@ export class Wake {
     // --- spray: droplets off the bow, much more when the hull slams into a wave
     const chop = Math.min(1.6, 0.4 + s.sea * 0.9);
     const sprayRate = (moving ? speed * speed * 0.9 * 0.75 * chop : 0) + s.slam * 420 * 0.75;
-    this.sprayAcc += dt * sprayRate;
-    while (this.sprayAcc >= 1) {
-      this.sprayAcc -= 1;
+    e.sprayAcc += dt * sprayRate * density;
+    while (e.sprayAcc >= 1) {
+      e.sprayAcc -= 1;
       const side = R() < 0.5 ? -1 : 1;
       at(H.halfLength * (0.5 + R() * 0.45), side * (0.1 + R() * H.halfBeam * 0.8));
       const out = (1.0 + R() * 2.4) * (0.7 + s.slam);
@@ -250,14 +261,18 @@ export class Wake {
     }
     // mist: a hazy plume rising off the stem
     const mistRate = (moving ? speed * speed * 0.12 * 0.75 * chop : 0) + s.slam * 90 * 0.75;
-    this.mistAcc += dt * mistRate;
-    while (this.mistAcc >= 1) {
-      this.mistAcc -= 1;
+    e.mistAcc += dt * mistRate * density;
+    while (e.mistAcc >= 1) {
+      e.mistAcc -= 1;
       const side = R() < 0.5 ? -1 : 1;
       at(H.halfLength * (0.6 + R() * 0.35), side * (0.2 + R() * 0.7));
       this.spawn(MIST, p.x, surf(p.x, p.z) + 0.2, p.z, right.x * side * (0.4 + R() * 0.8) + fwd.x * speed * 0.4, 0.5 + R() * 1.0, right.z * side * (0.4 + R() * 0.8) + fwd.z * speed * 0.4, 0.6 + R() * 0.8, 0.9 + R() * 0.9, 0.12 + 0.1 * s.slam);
     }
+  }
 
+  /** Move, fade and recycle every particle (once per frame). */
+  integrate(dt: number, t: number): void {
+    const surf = (x: number, z: number) => waterHeight(x, z, t) + 0.1;
     // --- integrate
     for (let i = 0; i < MAX; i++) {
       const a = (this.age[i] += dt);
