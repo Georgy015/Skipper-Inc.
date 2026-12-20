@@ -259,7 +259,7 @@ export class World {
     }
   }
 
-  /** The Santa Marta: a rusting 40 m trawler lying on the bank, stern awash, wheelhouse and masts standing out of the sea. */
+  /** The Santa Maria: a rusting 40 m trawler lying on the bank, stern awash, wheelhouse and masts standing out of the sea. */
   private addWreck(p: Place): void {
     const cx = p.dock.x - 60;
     const cz = p.dock.z;
