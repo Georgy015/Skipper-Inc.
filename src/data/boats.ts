@@ -128,9 +128,13 @@ export const COVE_67: BoatSpec = {
     { pose: 'seated', hips: { x: -0.47, y: 0.58, z: 0.2 }, yaw: 0, footReach: 0.35, feetY: -0.18 },
   ],
   cargoSpots: [
-    { x: -0.3, y: 0.03, z: 2.5, yaw: 0.05, scale: 0.8 },
-    { x: 0.35, y: 0.03, z: 2.5, yaw: -0.06, scale: 0.8 },
-    { x: 0.02, y: 0.61, z: 2.5, yaw: 0.1, scale: 0.7 },
+    // pyramid on the aft deck: three on the floor, two on top, one on the peak
+    { x: -0.62, y: 0.03, z: 2.5, yaw: 0.05, scale: 0.8 },
+    { x: 0.02, y: 0.03, z: 2.5, yaw: -0.04, scale: 0.8 },
+    { x: 0.66, y: 0.03, z: 2.5, yaw: 0.07, scale: 0.8 },
+    { x: -0.3, y: 0.61, z: 2.5, yaw: -0.06, scale: 0.8 },
+    { x: 0.34, y: 0.61, z: 2.5, yaw: 0.05, scale: 0.8 },
+    { x: 0.02, y: 1.19, z: 2.5, yaw: 0.1, scale: 0.8 },
   ],
   price: 2500,
   reputationRequired: 25,

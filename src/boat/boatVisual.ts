@@ -138,7 +138,7 @@ export class BoatVisual {
     this.root.add(group);
     void loadCrate(CRATES[kind]).then((proto) => {
       if (this.cargoGroup !== group) return; // changed again while loading
-      const spots = kind === 'hazard' ? this.spec.cargoSpots.slice(0, 2) : this.spec.cargoSpots;
+      const spots = this.spec.cargoSpots;
       for (const sp of spots) {
         const crate = proto.clone(true);
         crate.position.set(sp.x, sp.y, sp.z);
