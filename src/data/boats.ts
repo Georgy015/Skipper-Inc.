@@ -42,6 +42,8 @@ export interface BoatSpec {
   skipper: SkipperSeat;
   /** Where passengers sit, filled in order. */
   passengerSeats: SkipperSeat[];
+  /** Where cargo crates are strapped down (boat frame: x right, y up = crate base, z towards the stern). */
+  cargoSpots: { x: number; y: number; z: number; yaw: number; scale: number }[];
   // economy / progression (placeholders)
   price: number;
   reputationRequired: number;
@@ -74,6 +76,10 @@ export const SKIPPER_13: BoatSpec = {
     { pose: 'seated', hips: { x: -0.25, y: 0.3, z: -1.4 }, yaw: Math.PI - 0.2, footReach: 0.4, feetY: 0.0 },
     { pose: 'seated', hips: { x: 0.25, y: 0.3, z: -1.4 }, yaw: Math.PI + 0.2, footReach: 0.4, feetY: 0.0 },
     { pose: 'seated', hips: { x: -0.42, y: 0.3, z: 0.8 }, yaw: 0, footReach: 0.35, feetY: 0.0 },
+  ],
+  cargoSpots: [
+    { x: 0, y: 0.19, z: -1.5, yaw: 0.1, scale: 0.55 },
+    { x: 0, y: 0.18, z: 1.5, yaw: -0.08, scale: 0.6 },
   ],
   price: 0,
   reputationRequired: 0,
@@ -120,6 +126,11 @@ export const COVE_67: BoatSpec = {
     { pose: 'seated', hips: { x: -0.32, y: 0.7, z: 2.5 }, yaw: 0, footReach: 0.4, feetY: 0.48 },
     { pose: 'seated', hips: { x: 0.32, y: 0.7, z: 2.5 }, yaw: 0, footReach: 0.4, feetY: 0.48 },
     { pose: 'seated', hips: { x: -0.47, y: 0.58, z: 0.2 }, yaw: 0, footReach: 0.35, feetY: -0.18 },
+  ],
+  cargoSpots: [
+    { x: -0.3, y: 0.03, z: 2.5, yaw: 0.05, scale: 0.8 },
+    { x: 0.35, y: 0.03, z: 2.5, yaw: -0.06, scale: 0.8 },
+    { x: 0.02, y: 0.61, z: 2.5, yaw: 0.1, scale: 0.7 },
   ],
   price: 2500,
   reputationRequired: 25,

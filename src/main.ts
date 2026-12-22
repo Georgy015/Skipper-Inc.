@@ -242,6 +242,7 @@ function frame(now: number): void {
   boatMesh.position.copy(boat.pos);
   boatMesh.quaternion.copy(boat.quat);
   boatVisual.setPassengers(game.crewAboard);
+  boatVisual.setCargo(game.cargoAboard);
   boatVisual.update(dt, boat.steer, boat.rpm, boat.throttle);
   fwd.set(0, 0, -1).applyQuaternion(boat.quat).setY(0).normalize();
   right.set(1, 0, 0).applyQuaternion(boat.quat).setY(0).normalize();
@@ -274,4 +275,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // handy for automated checks
-(window as unknown as { __skipper: unknown }).__skipper = { traffic, boat, P, input, onSea, onVisuals, get boatVisual() { return boatVisual; }, ocean, chase, game, world, birds, putBoat, boatById };
+(window as unknown as { __skipper: unknown }).__skipper = { THREE, traffic, boat, P, input, onSea, onVisuals, get boatVisual() { return boatVisual; }, ocean, chase, game, world, birds, putBoat, boatById };

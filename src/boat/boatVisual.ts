@@ -19,6 +19,18 @@ export async function loadGltf(path: string) {
   return loader.loadAsync(import.meta.env.BASE_URL + path);
 }
 
+const cargoModels = new Map<string, Promise<THREE.Object3D>>();
+/** Crate models are loaded once and cloned (clones share geometry and materials). */
+function loadCrate(path: string): Promise<THREE.Object3D> {
+  let m = cargoModels.get(path);
+  if (!m) {
+    m = loadGltf(path).then((g) => g.scene);
+    cargoModels.set(path, m);
+  }
+  return m;
+}
+const CRATES: Record<'cargo' | 'hazard', string> = { cargo: 'models/cargo.glb', hazard: 'models/dangerous_cargo.glb' };
+
 /** The boat's 3D body: a GLB hull with a turning wheel, a swinging outboard and a spinning propeller. */
 export class BoatVisual {
   /** Origin = centre of mass, axes = game axes (+X right, +Y up, -Z forward). */
@@ -107,6 +119,41 @@ export class BoatVisual {
     } catch (err) {
       console.warn('Skipper model failed to load', err);
     }
+  }
+
+  private cargoKind: 'cargo' | 'hazard' | null = null;
+  private cargoGroup?: THREE.Group;
+
+  /** Crates strapped on deck: ordinary or dangerous cargo, or none (null). */
+  setCargo(kind: 'cargo' | 'hazard' | null): void {
+    if (kind === this.cargoKind) return;
+    this.cargoKind = kind;
+    if (this.cargoGroup) {
+      this.root.remove(this.cargoGroup);
+      this.cargoGroup = undefined;
+    }
+    if (!kind) return;
+    const group = new THREE.Group();
+    this.cargoGroup = group;
+    this.root.add(group);
+    void loadCrate(CRATES[kind]).then((proto) => {
+      if (this.cargoGroup !== group) return; // changed again while loading
+      const spots = kind === 'hazard' ? this.spec.cargoSpots.slice(0, 2) : this.spec.cargoSpots;
+      for (const sp of spots) {
+        const crate = proto.clone(true);
+        crate.position.set(sp.x, sp.y, sp.z);
+        crate.rotation.y = sp.yaw;
+        crate.scale.setScalar(sp.scale);
+        crate.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) {
+            m.castShadow = true;
+            m.frustumCulled = false;
+          }
+        });
+        group.add(crate);
+      }
+    }).catch((err) => console.warn('Cargo model failed to load', err));
   }
 
   /** Who is aboard right now (character ids, in order). Models load the first time they are needed. */

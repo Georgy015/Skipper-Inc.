@@ -186,6 +186,13 @@ export class Game {
     return !!this.offer;
   }
 
+  /** Crates on deck right now: ordinary cargo, dangerous cargo or nothing. */
+  get cargoAboard(): 'cargo' | 'hazard' | null {
+    const m = this.mission;
+    if (this.phase !== 'sailing' || !m || m.kind !== 'cargo') return null;
+    return m.hazard ? 'hazard' : 'cargo';
+  }
+
   /** People who are actually in the boat right now. */
   get crewAboard(): string[] {
     const m = this.mission;
